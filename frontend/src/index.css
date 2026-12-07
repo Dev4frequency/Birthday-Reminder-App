@@ -1,0 +1,171 @@
+@import url("https://fonts.googleapis.com/css2?family=Poppins:ital,wght@0,100;0,200;0,300;0,400;0,500;0,600;0,700;0,800;0,900;1,100;1,200;1,300;1,400;1,500;1,600;1,700;1,800;1,900&display=swap");
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* {
+  font-family: "Poppins", sans-serif;
+}
+
+/* --- COSMIC / SPACE THEME ANIMATIONS --- */
+@keyframes twinkle {
+  0%, 100% {
+    opacity: 0.3;
+    transform: scale(0.98);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes float-nebula {
+  0% {
+    transform: translate(0px, 0px) scale(1);
+  }
+  33% {
+    transform: translate(40px, -60px) scale(1.15);
+  }
+  66% {
+    transform: translate(-30px, 30px) scale(0.9);
+  }
+  100% {
+    transform: translate(0px, 0px) scale(1);
+  }
+}
+
+@keyframes pulse-glow {
+  0%, 100% {
+    opacity: 0.6;
+    filter: drop-shadow(0 0 15px rgba(139, 92, 246, 0.4));
+  }
+  50% {
+    opacity: 1;
+    filter: drop-shadow(0 0 30px rgba(139, 92, 246, 0.8)) drop-shadow(0 0 15px rgba(59, 130, 246, 0.6));
+  }
+}
+
+@keyframes slow-rotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes slide-up {
+  from {
+    opacity: 0;
+    transform: translateY(15px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* --- SPACE DECORATIVE CLASSES --- */
+.space-container {
+  position: relative;
+  background: radial-gradient(circle at 50% 50%, #0e051a 0%, #05030d 60%, #010103 100%);
+  overflow-x: hidden;
+  color: #f3f4f6;
+  min-h-screen: 100vh;
+}
+
+/* Cosmic grid overlay */
+.cosmic-grid {
+  position: absolute;
+  inset: 0;
+  background-image: 
+    linear-gradient(rgba(255, 255, 255, 0.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.015) 1px, transparent 1px);
+  background-size: 40px 40px;
+  background-position: center center;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* Twin star fields */
+.stars-layer-1 {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: 
+    radial-gradient(1.2px 1.2px at 25px 35px, #ffffff, rgba(0,0,0,0)),
+    radial-gradient(1.5px 1.5px at 85px 120px, #a855f7, rgba(0,0,0,0)),
+    radial-gradient(1px 1px at 150px 60px, #3b82f6, rgba(0,0,0,0)),
+    radial-gradient(2px 2px at 220px 240px, #ffffff, rgba(0,0,0,0)),
+    radial-gradient(1.2px 1.2px at 290px 150px, #f43f5e, rgba(0,0,0,0)),
+    radial-gradient(1.5px 1.5px at 340px 80px, #ffffff, rgba(0,0,0,0));
+  background-repeat: repeat;
+  background-size: 240px 240px;
+  opacity: 0.65;
+  animation: twinkle 5s ease-in-out infinite;
+  z-index: 1;
+}
+
+.stars-layer-2 {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: 
+    radial-gradient(1px 1px at 10px 80px, #ffffff, rgba(0,0,0,0)),
+    radial-gradient(1.8px 1.8px at 120px 200px, #ffffff, rgba(0,0,0,0)),
+    radial-gradient(1.2px 1.2px at 240px 50px, #ec4899, rgba(0,0,0,0)),
+    radial-gradient(1px 1px at 310px 310px, #ffffff, rgba(0,0,0,0)),
+    radial-gradient(2.2px 2.2px at 450px 120px, #a855f7, rgba(0,0,0,0));
+  background-repeat: repeat;
+  background-size: 380px 380px;
+  opacity: 0.45;
+  animation: twinkle 8s ease-in-out infinite;
+  z-index: 1;
+}
+
+/* Glassmorphic space cards */
+.space-card {
+  background: rgba(13, 9, 28, 0.45);
+  border: 1px solid rgba(139, 92, 246, 0.15);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  box-shadow: 0 8px 32px 0 rgba(5, 2, 15, 0.37);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.space-card:hover {
+  border-color: rgba(139, 92, 246, 0.35);
+  box-shadow: 0 12px 40px 0 rgba(139, 92, 246, 0.15);
+  transform: translateY(-2px);
+}
+
+/* Glowing text / buttons */
+.text-neon-glow {
+  text-shadow: 0 0 10px rgba(168, 85, 247, 0.5), 0 0 20px rgba(59, 130, 246, 0.3);
+}
+
+.btn-space-glow {
+  background: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%);
+  box-shadow: 0 0 15px rgba(124, 58, 237, 0.4);
+  transition: all 0.3s ease;
+}
+
+.btn-space-glow:hover {
+  box-shadow: 0 0 25px rgba(124, 58, 237, 0.7), 0 0 10px rgba(37, 99, 235, 0.5);
+  transform: scale(1.02);
+}
+
+/* Custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #05030d;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(124, 58, 237, 0.3);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(124, 58, 237, 0.6);
+}

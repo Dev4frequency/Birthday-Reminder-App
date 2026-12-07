@@ -1,0 +1,266 @@
+import { useState } from "react";
+import {
+  Mail,
+  Lock,
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Loader2,
+  Gift,
+  Cake,
+  LogIn,
+} from "lucide-react";
+import { GoogleLogin } from "@react-oauth/google";
+import { isGoogleAuthEnabled } from "../config/auth";
+import { useAuth } from "../context/AuthContext";
+import { Link, useNavigate } from "react-router-dom";
+import API from "../services/api";
+import Loading from "../components/Loading";
+
+const LoginPage = () => {
+  const navigate = useNavigate();
+  const { refreshUser } = useAuth();
+
+  const [formData, setFormData] = useState({ email: "", password: "" });
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setFormData((prev) => ({ ...prev, [name]: value }));
+    if (error) setError("");
+  };
+
+  // Shared by both sign-in paths: store the token, load the user, go home.
+  const completeLogin = async (token) => {
+    localStorage.setItem("token", token);
+    await refreshUser();
+    navigate("/home", { replace: true });
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setError("");
+
+    try {
+      setSubmitting(true);
+      const res = await API.post("/users/login", {
+        email: formData.email,
+        password: formData.password,
+      });
+      await completeLogin(res.data.token);
+    } catch (err) {
+      setError(
+        err?.response?.data?.message ||
+          "Could not sign you in. Please try again."
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleGoogleSuccess = async (response) => {
+    setError("");
+    try {
+      setGoogleLoading(true);
+      const res = await API.post("/users/google-login", {
+        credential: response.credential,
+      });
+      await completeLogin(res.data.token);
+    } catch (err) {
+      setError(
+        err?.response?.data?.message || "Google sign-in failed. Please try again."
+      );
+    } finally {
+      setGoogleLoading(false);
+    }
+  };
+
+  if (googleLoading) return <Loading />;
+
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50 dark:bg-gray-900">
+      <div className="max-w-md w-full space-y-6">
+        {/* Main Card */}
+        <div className="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700">
+          {/* Logo Section */}
+          <div className="text-center mb-8">
+            <div className="relative mx-auto mb-6">
+              <div className="w-16 h-16 bg-purple-600 rounded-xl flex items-center justify-center shadow-md mx-auto">
+                <Gift className="w-8 h-8 text-white" />
+              </div>
+              <div className="absolute -top-1 -right-1 w-6 h-6 bg-yellow-400 rounded-full flex items-center justify-center shadow-sm">
+                <Cake className="w-3 h-3 text-white" />
+              </div>
+            </div>
+
+            <div className="space-y-2">
+              <h1 className="text-3xl font-bold text-purple-600 dark:text-purple-400">
+                Frequency
+              </h1>
+              <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+                Welcome Back! 🎉
+              </h2>
+              <p className="text-gray-600 dark:text-gray-400">
+                Sign in to celebrate more birthdays
+              </p>
+            </div>
+          </div>
+
+          {/* Form */}
+          <form className="space-y-5" onSubmit={handleSubmit}>
+            {/* Email */}
+            <div className="space-y-2">
+              <label
+                htmlFor="email"
+                className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                <Mail className="w-4 h-4 text-purple-500" />
+                <span>Email Address</span>
+              </label>
+              <div className="relative">
+                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  id="email"
+                  type="email"
+                  name="email"
+                  value={formData.email}
+                  onChange={handleChange}
+                  placeholder="Enter your email address"
+                  autoComplete="email"
+                  className="w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
+                  required
+                />
+              </div>
+            </div>
+
+            {/* Password */}
+            <div className="space-y-2">
+              <label
+                htmlFor="password"
+                className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
+              >
+                <Lock className="w-4 h-4 text-purple-500" />
+                <span>Password</span>
+              </label>
+              <div className="relative">
+                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <input
+                  id="password"
+                  type={showPassword ? "text" : "password"}
+                  name="password"
+                  value={formData.password}
+                  onChange={handleChange}
+                  placeholder="Enter your password"
+                  autoComplete="current-password"
+                  className="w-full pl-10 pr-10 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
+                  required
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-3 top-1/2 transform -translate-y-1/2 p-1 hover:bg-gray-100 dark:hover:bg-gray-600 rounded transition-colors"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4 text-gray-400" />
+                  ) : (
+                    <Eye className="w-4 h-4 text-gray-400" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Error Message */}
+            {error && (
+              <div
+                role="alert"
+                className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-4"
+              >
+                <div className="flex items-start space-x-3">
+                  <div className="w-6 h-6 bg-red-100 dark:bg-red-800 rounded-full flex items-center justify-center flex-shrink-0">
+                    <AlertCircle className="w-4 h-4 text-red-600 dark:text-red-400" />
+                  </div>
+                  <p className="text-red-800 dark:text-red-200 font-medium flex-1">
+                    {error}
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {/* Submit Button */}
+            <button
+              type="submit"
+              disabled={submitting}
+              className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-400 text-white font-medium rounded-lg shadow-sm hover:shadow-md disabled:shadow-sm transition-all disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Signing In...</span>
+                </>
+              ) : (
+                <>
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign In</span>
+                </>
+              )}
+            </button>
+          </form>
+
+          {isGoogleAuthEnabled && (
+            <>
+              {/* Divider */}
+              <div className="relative my-6">
+                <div className="absolute inset-0 flex items-center">
+                  <div className="w-full border-t border-gray-200 dark:border-gray-600" />
+                </div>
+                <div className="relative flex justify-center">
+                  <span className="px-3 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 text-sm">
+                    Or continue with
+                  </span>
+                </div>
+              </div>
+
+              {/* Google Login */}
+              <div>
+                <GoogleLogin
+                  onSuccess={handleGoogleSuccess}
+                  onError={() =>
+                    setError("Google sign-in failed. Please try again.")
+                  }
+                  theme="outline"
+                  size="large"
+                  width="100%"
+                />
+              </div>
+            </>
+          )}
+
+          {/* Switch to Signup */}
+          <div className="text-center mt-6 p-4 bg-gray-50 dark:bg-gray-700 rounded-lg">
+            <span className="text-gray-600 dark:text-gray-400">
+              New to celebrating birthdays? 🎈{" "}
+            </span>
+            <Link
+              to="/signup"
+              className="text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-medium transition-colors hover:underline"
+            >
+              Join the party!
+            </Link>
+          </div>
+        </div>
+
+        {/* Bottom Text */}
+        <div className="text-center">
+          <p className="text-gray-500 dark:text-gray-400 text-sm">
+            🎂 Never miss a celebration again 🎉
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+};
+export default LoginPage;
