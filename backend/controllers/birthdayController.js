@@ -1,6 +1,6 @@
 // controllers/birthdayController.js
 import Birthday from "../models/Birthday.js";
-import cloudinary from "../utils/cloudinary.js";
+import cloudinary, { isCloudinaryConfigured } from "../utils/cloudinary.js";
 
 /**
  * Upload image to Cloudinary (helper)
@@ -17,6 +17,42 @@ const uploadToCloudinary = (fileBuffer) => {
 };
 
 /**
+ * Tries to store an uploaded photo and never throws.
+ *
+ * The photo is optional, so a failed or unconfigured upload must not discard
+ * the birthday the user just filled in — previously it returned a 500 and the
+ * name, date and note were all lost.
+ */
+const tryUploadPhoto = async (file) => {
+  if (!file) return { uploaded: false };
+
+  if (!isCloudinaryConfigured()) {
+    console.warn(
+      "⚠️ Cloudinary is not configured; saving the birthday without its photo."
+    );
+    return {
+      uploaded: false,
+      warning: "Photo uploads aren't configured on this server yet.",
+    };
+  }
+
+  try {
+    const result = await uploadToCloudinary(file.buffer);
+    return {
+      uploaded: true,
+      imageUrl: result.secure_url,
+      cloudinaryId: result.public_id,
+    };
+  } catch (error) {
+    console.error("❌ Cloudinary upload failed:", error.message);
+    return {
+      uploaded: false,
+      warning: "We couldn't upload that photo, so it wasn't attached.",
+    };
+  }
+};
+
+/**
  * @desc Add a new birthday
  * @route POST /api/birthdays
  */
@@ -30,22 +66,7 @@ export const addBirthday = async (req, res) => {
         .json({ message: "Name and birthdate are required" });
     }
 
-    let imageUrl = null;
-    let cloudinaryId = null;
-
-    // If user uploaded an image
-    if (req.file) {
-      try {
-        const result = await uploadToCloudinary(req.file.buffer);
-        imageUrl = result.secure_url;
-        cloudinaryId = result.public_id;
-      } catch (uploadError) {
-        return res.status(500).json({
-          message: "Image upload failed",
-          error: uploadError.message,
-        });
-      }
-    }
+    const photo = await tryUploadPhoto(req.file);
 
     // Save birthday
     const birthday = await Birthday.create({
@@ -54,12 +75,16 @@ export const addBirthday = async (req, res) => {
       birthdate,
       relation,
       note,
-      imageUrl,
-      cloudinaryId,
+      imageUrl: photo.imageUrl ?? null,
+      cloudinaryId: photo.cloudinaryId ?? null,
       notifyBeforeDays: notifyBeforeDays ?? 1, // default to 1 day before
     });
 
-    res.status(201).json({ message: "Birthday added successfully", birthday });
+    res.status(201).json({
+      message: "Birthday added successfully",
+      birthday,
+      ...(photo.warning ? { photoWarning: photo.warning } : {}),
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -95,21 +120,24 @@ export const updateBirthday = async (req, res) => {
 
     const { name, birthdate, relation, note, notifyBeforeDays } = req.body;
 
-    // If new image uploaded, replace old one
-    if (req.file) {
-      // Delete old image if exists
-      if (birthday.cloudinaryId) {
-        await cloudinary.uploader.destroy(birthday.cloudinaryId);
-      }
+    // Replace the photo only once the new one is safely stored. The old order
+    // destroyed the existing image first, so a failed upload left the birthday
+    // with no photo at all.
+    const photo = await tryUploadPhoto(req.file);
 
-      try {
-        const result = await uploadToCloudinary(req.file.buffer);
-        birthday.imageUrl = result.secure_url;
-        birthday.cloudinaryId = result.public_id;
-      } catch (uploadError) {
-        return res
-          .status(500)
-          .json({ message: "Image upload failed", error: uploadError.message });
+    if (photo.uploaded) {
+      const previousId = birthday.cloudinaryId;
+      birthday.imageUrl = photo.imageUrl;
+      birthday.cloudinaryId = photo.cloudinaryId;
+
+      if (previousId) {
+        try {
+          await cloudinary.uploader.destroy(previousId);
+        } catch (error) {
+          // The new photo is already saved, so a failed cleanup of the old one
+          // is not worth failing the request over.
+          console.error("⚠️ Could not delete the replaced photo:", error.message);
+        }
       }
     }
 
@@ -122,9 +150,11 @@ export const updateBirthday = async (req, res) => {
       birthday.notifyBeforeDays = notifyBeforeDays;
 
     await birthday.save();
-    res
-      .status(200)
-      .json({ message: "Birthday updated successfully", birthday });
+    res.status(200).json({
+      message: "Birthday updated successfully",
+      birthday,
+      ...(photo.warning ? { photoWarning: photo.warning } : {}),
+    });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
@@ -143,9 +173,15 @@ export const deleteBirthday = async (req, res) => {
     if (!birthday)
       return res.status(404).json({ message: "Birthday not found" });
 
-    // Delete image from Cloudinary if exists
-    if (birthday.cloudinaryId) {
-      await cloudinary.uploader.destroy(birthday.cloudinaryId);
+    // Tidy up the stored image, but never let that stop the delete. Throwing
+    // here meant a birthday with a photo couldn't be removed at all whenever
+    // Cloudinary was unreachable or unconfigured.
+    if (birthday.cloudinaryId && isCloudinaryConfigured()) {
+      try {
+        await cloudinary.uploader.destroy(birthday.cloudinaryId);
+      } catch (error) {
+        console.error("⚠️ Could not delete the stored photo:", error.message);
+      }
     }
 
     await birthday.deleteOne();

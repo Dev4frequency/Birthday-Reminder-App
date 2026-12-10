@@ -21,7 +21,7 @@ import {
   deleteBirthday,
 } from "../services/birthdayService.js";
 import Loading from "../components/Loading.jsx";
-import { handleSuccess } from "../utils/toast.js";
+import { handleError, handleSuccess, handleWarning } from "../utils/toast.js";
 import {
   birthdayMonth,
   currentAge,
@@ -83,7 +83,7 @@ function BirthdayList() {
       handleSuccess("🗑️ Birthday deleted successfully");
       fetchBirthdays();
     } catch (err) {
-      console.error("Failed to delete birthday:", err.message);
+      handleError(err.message || "Failed to delete birthday");
     } finally {
       setDeletingId(null);
       setShowDeleteConfirm(false);
@@ -93,14 +93,24 @@ function BirthdayList() {
 
   const handleSaveBirthday = async (birthdayData) => {
     try {
-      if (editingBirthday) {
-        await updateBirthday(editingBirthday._id, birthdayData);
-      } else {
-        await addBirthday(birthdayData);
-      }
+      const res = editingBirthday
+        ? await updateBirthday(editingBirthday._id, birthdayData)
+        : await addBirthday(birthdayData);
+
+      handleSuccess(
+        editingBirthday
+          ? "🎉 Birthday updated successfully"
+          : "🎉 Birthday added successfully"
+      );
+
+      // The birthday saves even when its optional photo couldn't be stored.
+      if (res?.data?.photoWarning) handleWarning(res.data.photoWarning);
+
       fetchBirthdays();
     } catch (err) {
-      console.error("Failed to save birthday:", err.message);
+      // This used to only reach the console, so a failed save looked like
+      // nothing had happened at all.
+      handleError(err.message || "Failed to save birthday");
     }
     setShowModal(false);
     setEditingBirthday(null);

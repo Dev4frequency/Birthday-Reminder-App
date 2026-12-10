@@ -24,7 +24,7 @@ import {
 import { useAuth } from "../context/useAuth.js";
 import { updateDob } from "../services/userService.js";
 import Loading from "../components/Loading.jsx";
-import { handleSuccess } from "../utils/toast.js";
+import { handleError, handleSuccess, handleWarning } from "../utils/toast.js";
 import {
   daysUntilBirthday,
   formatBirthday,
@@ -83,16 +83,23 @@ const Dashboard = () => {
   // Save new or updated birthday
   const handleSaveBirthday = async (formData) => {
     try {
-      if (editingBirthday) {
-        await updateBirthday(editingBirthday._id, formData);
-        handleSuccess("🎉 Birthday updated successfully");
-      } else {
-        await addBirthday(formData);
-        handleSuccess("🎉 Birthday added successfully");
-      }
+      const res = editingBirthday
+        ? await updateBirthday(editingBirthday._id, formData)
+        : await addBirthday(formData);
+
+      handleSuccess(
+        editingBirthday
+          ? "🎉 Birthday updated successfully"
+          : "🎉 Birthday added successfully"
+      );
+
+      // The birthday saves even when its optional photo couldn't be stored —
+      // say so rather than letting the picture vanish without explanation.
+      if (res?.data?.photoWarning) handleWarning(res.data.photoWarning);
+
       fetchBirthdays();
     } catch (err) {
-      alert(err.message || "Error saving birthday");
+      handleError(err.message || "Error saving birthday");
     }
     setShowModal(false);
     setEditingBirthday(null);
@@ -108,7 +115,7 @@ const Dashboard = () => {
       }));
       setShowDobModal(false);
     } catch (err) {
-      alert(err.message || "Error updating DOB");
+      handleError(err.message || "Error updating DOB");
     }
   };
 
@@ -127,7 +134,7 @@ const Dashboard = () => {
       handleSuccess("🗑️ Birthday deleted successfully");
       fetchBirthdays();
     } catch (err) {
-      alert(err.message || "Error deleting birthday");
+      handleError(err.message || "Error deleting birthday");
     } finally {
       setDeletingId(null);
       setShowDeleteConfirm(false);
