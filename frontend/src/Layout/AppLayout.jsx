@@ -12,7 +12,8 @@ const AppLayout = () => {
     "/signup",
     "/404",
     "/",
-    "/reset-password/:token", // dynamic example
+    "/forgot-password",
+    "/reset-password/:token",
   ];
 
   // Check if current path matches any hidden route pattern

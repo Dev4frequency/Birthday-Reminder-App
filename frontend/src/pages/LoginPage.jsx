@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { GoogleLogin } from "@react-oauth/google";
 import { isGoogleAuthEnabled } from "../config/auth";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth.js";
 import { Link, useNavigate } from "react-router-dom";
 import API from "../services/api";
 import Loading from "../components/Loading";
@@ -170,6 +170,14 @@ const LoginPage = () => {
                     <Eye className="w-4 h-4 text-gray-400" />
                   )}
                 </button>
+              </div>
+              <div className="text-right">
+                <Link
+                  to="/forgot-password"
+                  className="text-sm text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-medium transition-colors hover:underline"
+                >
+                  Forgot password?
+                </Link>
               </div>
             </div>
 

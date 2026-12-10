@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { User, Bell, Download, Trash2, Save } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth.js";
 
 const Settings = () => {
   const [settings, setSettings] = useState({
@@ -220,13 +220,3 @@ const ToggleSetting = ({
     </button>
   </div>
 );
-
-// Shared style
-const styles = `
-.icon-wrapper {
-  @apply w-10 h-10 bg-blue-100 dark:bg-blue-900/30 rounded-lg flex items-center justify-center;
-}
-.icon {
-  @apply w-5 h-5 sm:w-6 sm:h-6 text-blue-600 dark:text-blue-400;
-}
-`;

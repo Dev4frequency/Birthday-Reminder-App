@@ -1,6 +1,12 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js"; // adjust path as needed
 
+// A JWT's `iat` is whole seconds, floored, while passwordChangedAt is recorded
+// with millisecond precision a moment later in the same save. Without a little
+// slack, the token handed back by signup or by a password reset would look
+// older than the change it was issued for and be rejected immediately.
+const ISSUED_AT_SKEW_MS = 1000;
+
 const authMiddleware = async (req, res, next) => {
   try {
     const authHeader = req.headers.authorization;
@@ -24,6 +30,19 @@ const authMiddleware = async (req, res, next) => {
       return res.status(401).json({
         success: false,
         message: "Unauthorized: User not found",
+      });
+    }
+
+    // Resetting a password has to end sessions on every other device,
+    // otherwise a stolen token keeps working after the victim locks the
+    // attacker out.
+    if (
+      user.passwordChangedAt &&
+      decoded.iat * 1000 + ISSUED_AT_SKEW_MS < user.passwordChangedAt.getTime()
+    ) {
+      return res.status(401).json({
+        success: false,
+        message: "Unauthorized: Password was changed. Please sign in again.",
       });
     }
 

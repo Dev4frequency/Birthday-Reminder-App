@@ -1,100 +1,73 @@
 // jobs/cronJob.js
 import dotenv from "dotenv";
-import mongoose from "mongoose";
-import nodemailer from "nodemailer";
 import Birthday from "../models/Birthday.js";
 import User from "../models/User.js";
 import connectDB from "../config/db.js";
+import { isEmailConfigured, sendMail } from "../utils/mailer.js";
 
 dotenv.config();
 
-// Helper to get today's date at midnight in UTC for consistent server-side date handling
-const getTodayAtMidnightUTC = () => {
+/** Today at midnight UTC. Birthdates are stored as UTC midnight, so every
+ *  comparison in this job stays in UTC and ignores the server's timezone. */
+const startOfTodayUTC = () => {
   const now = new Date();
   return new Date(
     Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
   );
 };
 
-// Main job logic - SECURE & ENHANCED VERSION
-export const runBirthdayReminders = async () => {
-  console.log("⏰ Starting SECURE birthday reminder job...");
+/** `yyyy-mm-dd`, used to record which day a user was last emailed. */
+const dateKey = (date) => date.toISOString().slice(0, 10);
 
-  if (!process.env.EMAIL_USER || !process.env.EMAIL_PASS) {
-    console.error("❌ Email configuration is missing.");
-    return { success: false, message: "Email configuration missing." };
-  }
+/**
+ * Is today the day we should warn this user about this birthday?
+ * `notifyBeforeDays` is per-birthday, so the reminder day is the birthday
+ * shifted back by that many days.
+ */
+const isReminderDueToday = (birthday, todayUTC) => {
+  if (!birthday.birthdate) return false;
 
-  let status = { success: true, message: "Job finished.", sent: 0, failed: 0 };
+  const birthDate = new Date(birthday.birthdate);
+  if (Number.isNaN(birthDate.getTime())) return false;
 
-  try {
-    await connectDB();
-    console.log("🗄️ Database connected for cron job.");
+  const thisYearBirthday = new Date(
+    Date.UTC(
+      todayUTC.getUTCFullYear(),
+      birthDate.getUTCMonth(),
+      birthDate.getUTCDate()
+    )
+  );
 
-    const todayUTC = getTodayAtMidnightUTC();
+  const daysBefore = birthday.notifyBeforeDays ?? 1;
+  const reminderDate = new Date(thisYearBirthday);
+  reminderDate.setUTCDate(reminderDate.getUTCDate() - daysBefore);
 
-    // 1. Find all users in the database to process them one by one
-    const allUsers = await User.find({}).lean();
-    console.log(`👥 Found ${allUsers.length} total users to check.`);
+  return reminderDate.getTime() === todayUTC.getTime();
+};
 
-    // 2. Loop through each user individually to ensure data privacy
-    for (const user of allUsers) {
-      // Find ONLY the birthdays that belong to the current user
-      const userBirthdays = await Birthday.find({ userId: user._id }).lean();
+const describeLeadTime = (daysBefore) => {
+  if (daysBefore <= 0) return "is <strong>today</strong>!";
+  if (daysBefore === 1) return "is <strong>tomorrow</strong>!";
+  return `is in <strong>${daysBefore} days</strong>!`;
+};
 
-      if (userBirthdays.length === 0) {
-        continue; // Skip to the next user if they have no birthdays
-      }
-
-      const remindersForThisUser = [];
-
-      // 3. Check each of THIS USER'S birthdays to see if a reminder is due today
-      for (const birthday of userBirthdays) {
-        const birthDate = new Date(birthday.birthdate);
-        const thisYearBirthday = new Date(
-          Date.UTC(
-            todayUTC.getUTCFullYear(),
-            birthDate.getUTCMonth(),
-            birthDate.getUTCDate()
-          )
-        );
-
-        const daysBefore = birthday.notifyBeforeDays ?? 1;
-        const reminderDate = new Date(thisYearBirthday);
-        reminderDate.setUTCDate(reminderDate.getUTCDate() - daysBefore);
-
-        // Compare if today is the exact reminder day
-        if (reminderDate.getTime() === todayUTC.getTime()) {
-          remindersForThisUser.push({
-            name: birthday.name,
-            daysBefore: daysBefore,
-          });
-        }
-      }
-
-      // 4. If there are reminders for this user, build and send ONE email
-      if (remindersForThisUser.length > 0) {
-        console.log(
-          `✅ Found ${remindersForThisUser.length} reminder(s) for user ${user.email}.`
-        );
-
-        // --- Enhanced Email HTML ---
-        const reminderListHtml = remindersForThisUser
-          .map(
-            (r) =>
-              `<div style="background-color: #ffffff; border-left: 4px solid #e91e63; padding: 15px; margin-bottom: 10px; border-radius: 4px;">
+const buildEmailHtml = (user, reminders) => {
+  const reminderListHtml = reminders
+    .map(
+      (r) =>
+        `<div style="background-color: #ffffff; border-left: 4px solid #e91e63; padding: 15px; margin-bottom: 10px; border-radius: 4px;">
                         <p style="margin: 0; font-size: 16px; color: #333;">
                             <strong>${
                               r.name
-                            }</strong>'s birthday is in <strong>${
-                r.daysBefore
-              } day${r.daysBefore > 1 ? "s" : ""}</strong>!
+                            }</strong>'s birthday ${describeLeadTime(
+          r.daysBefore
+        )}
                         </p>
                     </div>`
-          )
-          .join("");
+    )
+    .join("");
 
-        const emailHtml = `
+  return `
                     <div style="font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; background-color: #f4f4f7; padding: 20px; text-align: center;">
                         <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden;">
                             <div style="background-color: #e91e63; color: #ffffff; padding: 20px;">
@@ -120,40 +93,116 @@ export const runBirthdayReminders = async () => {
                             </div>
                         </div>
                     </div>`;
+};
 
-        const transporter = nodemailer.createTransport({
-          service: "gmail",
-          auth: { user: process.env.EMAIL_USER, pass: process.env.EMAIL_PASS },
+/**
+ * Emails every user who has a birthday reminder due today — one email per user
+ * covering all of their due birthdays.
+ *
+ * Pass `{ force: true }` to re-send even to users already emailed today.
+ */
+export const runBirthdayReminders = async ({ force = false } = {}) => {
+  console.log("⏰ Starting birthday reminder job...");
+
+  if (!isEmailConfigured()) {
+    console.error("❌ Email configuration is missing.");
+    return { success: false, message: "Email configuration missing." };
+  }
+
+  const status = {
+    success: true,
+    message: "Job finished.",
+    sent: 0,
+    failed: 0,
+    skipped: 0,
+  };
+
+  try {
+    await connectDB();
+    console.log("🗄️ Database connected for cron job.");
+
+    const todayUTC = startOfTodayUTC();
+    const todayKey = dateKey(todayUTC);
+
+    // One query for all birthdays, then group the due ones by user. The old
+    // version loaded every user and ran a separate Birthday query per user —
+    // fine for ten users, N+1 round trips for a thousand.
+    const birthdays = await Birthday.find(
+      {},
+      "userId name birthdate notifyBeforeDays"
+    ).lean();
+
+    const dueByUser = new Map();
+    for (const birthday of birthdays) {
+      if (!isReminderDueToday(birthday, todayUTC)) continue;
+
+      const key = String(birthday.userId);
+      if (!dueByUser.has(key)) {
+        dueByUser.set(key, { userId: birthday.userId, reminders: [] });
+      }
+      dueByUser.get(key).reminders.push({
+        name: birthday.name,
+        daysBefore: birthday.notifyBeforeDays ?? 1,
+      });
+    }
+
+    if (dueByUser.size === 0) {
+      console.log("📭 No reminders due today.");
+      return { ...status, message: "No reminders due today." };
+    }
+
+    // A second query, for only the users who actually need an email.
+    const userIds = [...dueByUser.values()].map((entry) => entry.userId);
+    const users = await User.find(
+      { _id: { $in: userIds } },
+      "name email reminderSentOn"
+    ).lean();
+
+    for (const user of users) {
+      // The trigger endpoint can be called by hand as well as by the
+      // scheduler, so without this guard a second run on the same day would
+      // email everybody twice.
+      if (!force && user.reminderSentOn === todayKey) {
+        console.log(`⏭️  ${user.email} already notified today; skipping.`);
+        status.skipped++;
+        continue;
+      }
+
+      const entry = dueByUser.get(String(user._id));
+      if (!entry) continue;
+
+      try {
+        await sendMail({
+          to: user.email,
+          subject: `🎉 You have ${entry.reminders.length} birthday reminder(s) today!`,
+          html: buildEmailHtml(user, entry.reminders),
         });
 
-        const emailOptions = {
-          from: `"Frequency" <${process.env.EMAIL_USER}>`,
-          to: user.email, // Send email ONLY to the current user
-          subject: `🎉 You have ${remindersForThisUser.length} birthday reminder(s) today!`,
-          html: emailHtml,
-        };
+        await User.updateOne(
+          { _id: user._id },
+          { $set: { reminderSentOn: todayKey } }
+        );
 
-        try {
-          await transporter.sendMail(emailOptions);
-          console.log(`👍 Email sent successfully to ${user.email}.`);
-          status.sent++;
-        } catch (emailError) {
-          console.error(
-            `❌ Failed to send email to ${user.email}:`,
-            emailError.message
-          );
-          status.failed++;
-        }
+        console.log(`👍 Email sent successfully to ${user.email}.`);
+        status.sent++;
+      } catch (emailError) {
+        console.error(
+          `❌ Failed to send email to ${user.email}:`,
+          emailError.message
+        );
+        status.failed++;
       }
     }
   } catch (error) {
     console.error("❌ A critical error occurred in the reminder job:", error);
-    status = { success: false, message: error.message };
-  } finally {
-    // We do NOT disconnect here, to prevent crashing the web server.
-    console.log("✅ Cron job logic finished.");
+    // Keep the per-user counters — they describe work that really happened
+    // before the failure.
+    status.success = false;
+    status.message = error.message;
   }
 
-  console.log(`📊 Job summary: ${status.sent} sent, ${status.failed} failed.`);
+  console.log(
+    `📊 Job summary: ${status.sent} sent, ${status.failed} failed, ${status.skipped} skipped.`
+  );
   return status;
 };

@@ -7,10 +7,12 @@ import Dashboard from "./pages/Dashboard";
 import PrivateRoute from "./routes/PrivateRoute";
 import PublicRoute from "./routes/PublicRoute";
 import BirthdayList from "./pages/BirthdayList";
-import { AuthProvider } from "./context/AuthContext";
+import { AuthProvider } from "./context/AuthProvider.jsx";
 import AppLayout from "./Layout/AppLayout";
 import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
+import ForgotPasswordPage from "./pages/ForgotPasswordPage";
+import ResetPasswordPage from "./pages/ResetPasswordPage";
 import { ToastContainer } from "react-toastify";
 import { GOOGLE_CLIENT_ID, isGoogleAuthEnabled } from "./config/auth";
 
@@ -68,6 +70,21 @@ const App = () => {
                   <LoginPage />
                 </PublicRoute>
               }
+            />
+            <Route
+              path="/forgot-password"
+              element={
+                <PublicRoute>
+                  <ForgotPasswordPage />
+                </PublicRoute>
+              }
+            />
+            {/* Deliberately not wrapped in PublicRoute: a reset link has to
+                work even on a device that still holds an old session, which
+                PublicRoute would bounce straight to /home. */}
+            <Route
+              path="/reset-password/:token"
+              element={<ResetPasswordPage />}
             />
             <Route path="*" element={<Navigate to="/signup" />} />
           </Route>

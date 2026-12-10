@@ -68,9 +68,12 @@ app.post("/api/cron/trigger", async (req, res) => {
       return res.status(401).json({ message: "Unauthorized" });
     }
 
-    // Run the job and wait for its result
+    // Run the job and wait for its result. `force` re-sends to users already
+    // emailed today, which is only useful when testing.
     console.log("✅ Authorized cron request received.");
-    const result = await runBirthdayReminders();
+    const result = await runBirthdayReminders({
+      force: req.body?.force === true,
+    });
 
     // Send a response based on the job's outcome
     if (result.success) {

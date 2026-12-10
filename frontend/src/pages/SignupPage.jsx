@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { GoogleLogin } from "@react-oauth/google";
 import { isGoogleAuthEnabled } from "../config/auth";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth.js";
 import API from "../services/api";
 import Loading from "../components/Loading";
 import { Link, useNavigate } from "react-router-dom";

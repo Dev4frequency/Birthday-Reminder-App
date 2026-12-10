@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Sparkles, Calendar, Bell, Shield, ArrowRight, Gift, Star } from "lucide-react";
+import { Sparkles, Calendar, Bell, Shield, ArrowRight, Gift } from "lucide-react";
 
 const LandingPage = () => {
   return (

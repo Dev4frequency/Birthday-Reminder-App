@@ -25,7 +25,7 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
       setError("");
       await onSave(dob);
       // onSave should handle closing the modal on success
-    } catch (err) {
+    } catch {
       setError("Failed to save date of birth. Please try again.");
     } finally {
       setSaving(false);

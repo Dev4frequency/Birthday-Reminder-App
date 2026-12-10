@@ -21,10 +21,18 @@ import {
   updateBirthday,
   deleteBirthday,
 } from "../services/birthdayService.js";
-import { useAuth } from "../context/AuthContext.jsx";
+import { useAuth } from "../context/useAuth.js";
 import { updateDob } from "../services/userService.js";
 import Loading from "../components/Loading.jsx";
 import { handleSuccess } from "../utils/toast.js";
+import {
+  daysUntilBirthday,
+  formatBirthday,
+  isBirthdayToday,
+  isWithinDays,
+} from "../utils/dates.js";
+
+const UPCOMING_WINDOW_DAYS = 30;
 
 const Dashboard = () => {
   const { user, loadingUser, setUser } = useAuth();
@@ -47,16 +55,7 @@ const Dashboard = () => {
 
   // show banner when it is user birthday
   useEffect(() => {
-    if (user?.dob) {
-      const today = new Date();
-      const dob = new Date(user.dob);
-
-      const isBirthday =
-        today.getMonth() === dob.getMonth() &&
-        today.getDate() === dob.getDate();
-
-      setIsUserBirthday(isBirthday);
-    }
+    setIsUserBirthday(user?.dob ? isBirthdayToday(user.dob) : false);
   }, [user]);
 
   // Show DOB modal if missing
@@ -70,10 +69,12 @@ const Dashboard = () => {
 
   const fetchBirthdays = async () => {
     try {
+      setError("");
       const res = await getBirthdays();
       setBirthdays(res?.data || res || []);
     } catch (err) {
-      setError("Failed to load birthdays");
+      console.error("Failed to load birthdays:", err);
+      setError("We couldn't load your birthdays.");
     } finally {
       setLoading(false);
     }
@@ -134,81 +135,22 @@ const Dashboard = () => {
     }
   };
 
-  // Filter upcoming birthdays
-  const getUpcomingBirthdays = () => {
-    const today = new Date();
-    const thirtyDaysFromNow = new Date(
-      today.getTime() + 30 * 24 * 60 * 60 * 1000
+  // Birthdays in the next 30 days, today included, soonest first.
+  const upcomingBirthdays = birthdays
+    .filter(
+      (birthday) =>
+        birthday.birthdate &&
+        isWithinDays(birthday.birthdate, UPCOMING_WINDOW_DAYS)
+    )
+    .sort(
+      (a, b) => daysUntilBirthday(a.birthdate) - daysUntilBirthday(b.birthdate)
     );
 
-    return birthdays
-      .filter((birthday) => {
-        if (!birthday.birthdate) return false;
-
-        const birthDate = new Date(birthday.birthdate);
-        const thisYearBirthday = new Date(
-          today.getFullYear(),
-          birthDate.getMonth(),
-          birthDate.getDate()
-        );
-        if (thisYearBirthday < today) {
-          thisYearBirthday.setFullYear(today.getFullYear() + 1);
-        }
-        return thisYearBirthday <= thirtyDaysFromNow;
-      })
-      .sort((a, b) => {
-        const aDate = new Date(a.birthdate);
-        const bDate = new Date(b.birthdate);
-        const aThisYear = new Date(
-          today.getFullYear(),
-          aDate.getMonth(),
-          aDate.getDate()
-        );
-        const bThisYear = new Date(
-          today.getFullYear(),
-          bDate.getMonth(),
-          bDate.getDate()
-        );
-        return aThisYear - bThisYear;
-      });
-  };
-
-  const formatDate = (dateString) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString("en-US", {
-      month: "long",
-      day: "numeric",
-    });
-  };
-
-  const getDaysUntilBirthday = (dateString) => {
-    const today = new Date();
-    const birthDate = new Date(dateString);
-    const thisYearBirthday = new Date(
-      today.getFullYear(),
-      birthDate.getMonth(),
-      birthDate.getDate()
-    );
-    if (thisYearBirthday < today) {
-      thisYearBirthday.setFullYear(today.getFullYear() + 1);
-    }
-    const diffTime = thisYearBirthday - today;
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  };
-
-  const getTodaysBirthdays = () => {
-    const today = new Date();
-    return birthdays.filter((b) => {
-      const birthDate = new Date(b.birthdate);
-      return (
-        today.getMonth() === birthDate.getMonth() &&
-        today.getDate() === birthDate.getDate()
-      );
-    });
-  };
-
-  const upcomingBirthdays = getUpcomingBirthdays();
-  const todaysBirthdays = getTodaysBirthdays();
+  // Derived from the same helper as the list above, so the count and the list
+  // can no longer disagree about who is celebrating today.
+  const todaysBirthdays = upcomingBirthdays.filter((birthday) =>
+    isBirthdayToday(birthday.birthdate)
+  );
 
   if (loading) return <Loading />;
 
@@ -476,6 +418,28 @@ const Dashboard = () => {
             </button>
           </div>
 
+          {/* A failed fetch used to hide the list and say nothing, leaving an
+              empty screen with no explanation and no way to retry. */}
+          {!loading && error && (
+            <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-lg border border-red-200 dark:border-red-800">
+              <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-2">
+                {error}
+              </h3>
+              <p className="text-gray-600 dark:text-gray-400 mb-6">
+                Check your connection and try again.
+              </p>
+              <button
+                onClick={() => {
+                  setLoading(true);
+                  fetchBirthdays();
+                }}
+                className="inline-flex items-center space-x-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+              >
+                <span className="font-medium">Retry</span>
+              </button>
+            </div>
+          )}
+
           {/* Birthday List */}
           {!loading && !error && (
             <div className="space-y-4">
@@ -503,13 +467,15 @@ const Dashboard = () => {
                 </div>
               ) : (
                 upcomingBirthdays.map((birthday) => {
-                  const daysUntil = getDaysUntilBirthday(birthday.birthdate);
+                  const daysUntil = daysUntilBirthday(birthday.birthdate);
                   const isToday = daysUntil === 0;
 
                   return (
                     <div
                       key={birthday._id}
-                      className={`group bg-white dark:bg-slate-800 rounded-lg shadow-sm border transition-colors ${
+                      /* `relative` anchors the TODAY badge below, which is
+                         absolutely positioned. */
+                      className={`group relative bg-white dark:bg-slate-800 rounded-lg shadow-sm border transition-colors ${
                         isToday
                           ? "border-yellow-400 bg-yellow-50 dark:bg-yellow-900/10"
                           : "border-gray-200 dark:border-slate-700 hover:border-gray-300 dark:hover:border-slate-600"
@@ -550,7 +516,7 @@ const Dashboard = () => {
                               </h3>
                               <div className="flex items-center space-x-1 text-sm text-gray-600 dark:text-gray-400 mb-1">
                                 <Calendar className="w-4 h-4" />
-                                <span>{formatDate(birthday.birthdate)}</span>
+                                <span>{formatBirthday(birthday.birthdate)}</span>
                                 <span className="text-gray-800">•</span>
                                 <span className="capitalize">
                                   {birthday.relation}

@@ -15,8 +15,12 @@ node_modules/
 .pnp/
 .pnp.js
 
+# Secrets. `.env.*.local` alone left .env.local, .env.production and
+# .env.development committable, so match every variant and allow back only a
+# credential-free example file.
 .env
-.env.*.local
+.env.*
+!.env.example
 
 dist/
 build/

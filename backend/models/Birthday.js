@@ -7,6 +7,9 @@ const birthdaySchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
       required: true,
+      // Every read of this collection filters by owner, so without an index
+      // each one scanned the whole collection.
+      index: true,
     },
     name: {
       type: String,

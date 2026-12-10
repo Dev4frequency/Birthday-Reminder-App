@@ -1,11 +1,18 @@
+import crypto from "crypto";
 import UserModel from "../models/User.js";
 import jwt from "jsonwebtoken";
+import {
+  clientBaseUrl,
+  isEmailConfigured,
+  sendMail,
+} from "../utils/mailer.js";
 
 import { OAuth2Client } from "google-auth-library";
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const TOKEN_TTL = "7d";
 const MIN_PASSWORD_LENGTH = 8;
+const RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 // Normalise so "Yash@Gmail.com " and "yash@gmail.com" are the same account.
 const normaliseEmail = (email) => String(email || "").trim().toLowerCase();
@@ -200,6 +207,164 @@ export const googleLogin = async (req, res) => {
   }
 };
 
+// Only the hash of a reset token is stored, so the token in the emailed link is
+// the single copy that can actually be used.
+const hashResetToken = (token) =>
+  crypto.createHash("sha256").update(String(token)).digest("hex");
+
+const resetEmailHtml = (name, link) => `
+  <div style="font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; background-color: #f4f4f7; padding: 20px;">
+    <div style="max-width: 600px; margin: 0 auto; background-color: #ffffff; border-radius: 8px; overflow: hidden;">
+      <div style="background-color: #e91e63; color: #ffffff; padding: 20px; text-align: center;">
+        <h1 style="margin: 0; font-size: 24px;">Frequency</h1>
+      </div>
+      <div style="padding: 30px;">
+        <h2 style="font-size: 20px; color: #333;">Hey ${name || "there"},</h2>
+        <p style="font-size: 16px; color: #555; line-height: 1.5;">
+          We received a request to reset your Frequency password. Click the
+          button below to choose a new one. This link expires in one hour.
+        </p>
+        <p style="text-align: center; margin: 32px 0;">
+          <a href="${link}" style="background-color: #e91e63; color: #ffffff; padding: 14px 28px; border-radius: 6px; text-decoration: none; font-weight: bold; display: inline-block;">
+            Reset my password
+          </a>
+        </p>
+        <p style="font-size: 14px; color: #888; line-height: 1.5;">
+          If you didn't ask for this, you can safely ignore this email — your
+          password stays as it is.
+        </p>
+      </div>
+    </div>
+  </div>`;
+
+/**
+ * @desc   Email a password reset link
+ * @route  POST /api/users/forgot-password
+ * @access Public
+ */
+export const forgotPassword = async (req, res) => {
+  const email = normaliseEmail(req.body.email);
+
+  // Always the same answer whether or not the account exists, so this endpoint
+  // can't be used to find out who is registered.
+  const genericOk = () =>
+    res.status(200).json({
+      success: true,
+      message:
+        "If an account exists for that email, a reset link is on its way.",
+    });
+
+  try {
+    if (!email || !isValidEmail(email)) {
+      return res.status(400).json({
+        success: false,
+        message: "Please enter a valid email address.",
+      });
+    }
+
+    if (!isEmailConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message:
+          "Password reset is unavailable because email is not configured on this server.",
+      });
+    }
+
+    const user = await UserModel.findOne({ email });
+    if (!user) return genericOk();
+
+    const rawToken = crypto.randomBytes(32).toString("hex");
+    user.resetTokenHash = hashResetToken(rawToken);
+    user.resetTokenExpiresAt = new Date(Date.now() + RESET_TTL_MS);
+    // The pre-save hook only re-hashes when `password` itself changed, so
+    // saving here leaves the existing password untouched.
+    await user.save();
+
+    const link = `${clientBaseUrl()}/reset-password/${rawToken}`;
+
+    try {
+      await sendMail({
+        to: user.email,
+        subject: "Reset your Frequency password",
+        html: resetEmailHtml(user.name, link),
+      });
+    } catch (mailError) {
+      // Don't leave a live token behind if the email never went out.
+      user.resetTokenHash = null;
+      user.resetTokenExpiresAt = null;
+      await user.save();
+
+      console.error("Failed to send reset email:", mailError.message);
+      return res.status(502).json({
+        success: false,
+        message: "We couldn't send the reset email. Please try again later.",
+      });
+    }
+
+    return genericOk();
+  } catch (error) {
+    console.error("Forgot password error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+};
+
+/**
+ * @desc   Set a new password using a reset token
+ * @route  POST /api/users/reset-password/:token
+ * @access Public
+ */
+export const resetPassword = async (req, res) => {
+  const { token } = req.params;
+  const { password } = req.body;
+
+  try {
+    if (!token || !password) {
+      return res.status(400).json({
+        success: false,
+        message: "A reset token and a new password are required.",
+      });
+    }
+
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return res.status(400).json({
+        success: false,
+        message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
+      });
+    }
+
+    // Matching on the hash and the expiry together means an expired token is
+    // simply no longer found.
+    const user = await UserModel.findOne({
+      resetTokenHash: hashResetToken(token),
+      resetTokenExpiresAt: { $gt: new Date() },
+    }).select("+password +resetTokenHash +resetTokenExpiresAt");
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This reset link is invalid or has expired. Please request a new one.",
+      });
+    }
+
+    user.password = password; // hashed by the pre-save hook
+    // Single use: clear the token so the same link can't be replayed.
+    user.resetTokenHash = null;
+    user.resetTokenExpiresAt = null;
+    await user.save();
+
+    // Signing them straight in saves a redundant trip through the login form.
+    return res.status(200).json(authPayload(user));
+  } catch (error) {
+    console.error("Reset password error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+};
+
 /**
  * @desc   Current signed-in user
  * @route  GET /api/users/me
@@ -208,7 +373,7 @@ export const googleLogin = async (req, res) => {
 export const getMe = async (req, res) => {
   try {
     // password is select:false; googleId is an internal identifier.
-    const user = await UserModel.findById(req.user.id).select("-googleId -__v");
+    const user = await UserModel.findById(req.user.id).select("-googleId -__v -passwordChangedAt -reminderSentOn");
 
     if (!user) {
       return res
@@ -248,7 +413,7 @@ export const updateDob = async (req, res) => {
     const updatedUser = await UserModel.findByIdAndUpdate(
       req.user.id,
       { dob: parsedDob },
-      { new: true, select: "-googleId -__v" }
+      { new: true, select: "-googleId -__v -passwordChangedAt -reminderSentOn" }
     );
 
     if (!updatedUser) {

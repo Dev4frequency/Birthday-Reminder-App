@@ -22,6 +22,12 @@ import {
 } from "../services/birthdayService.js";
 import Loading from "../components/Loading.jsx";
 import { handleSuccess } from "../utils/toast.js";
+import {
+  birthdayMonth,
+  currentAge,
+  daysUntilBirthday,
+  formatBirthday,
+} from "../utils/dates.js";
 
 function BirthdayList() {
   const [birthdays, setBirthdays] = useState([]);
@@ -121,23 +127,6 @@ function BirthdayList() {
     "December",
   ];
 
-  const getDaysUntilBirthday = (dateString) => {
-    const today = new Date();
-    const birthDate = new Date(dateString);
-    const thisYearBirthday = new Date(
-      today.getFullYear(),
-      birthDate.getMonth(),
-      birthDate.getDate()
-    );
-
-    if (thisYearBirthday < today) {
-      thisYearBirthday.setFullYear(today.getFullYear() + 1);
-    }
-
-    const diffTime = thisYearBirthday - today;
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-  };
-
   const getRelationConfig = (relation) => {
     const configs = {
       Friend: {
@@ -181,37 +170,15 @@ function BirthdayList() {
         b.note?.toLowerCase().includes(searchTerm.toLowerCase());
 
       const matchesMonth =
-        !filterMonth ||
-        new Date(b.birthdate).getMonth().toString() === filterMonth;
+        !filterMonth || String(birthdayMonth(b.birthdate)) === filterMonth;
 
       const matchesRelation = !filterRelation || b.relation === filterRelation;
 
       return matchesSearch && matchesMonth && matchesRelation;
     })
     .sort(
-      (a, b) =>
-        getDaysUntilBirthday(a.birthdate) - getDaysUntilBirthday(b.birthdate)
+      (a, b) => daysUntilBirthday(a.birthdate) - daysUntilBirthday(b.birthdate)
     );
-
-  const formatDate = (dateString) =>
-    new Date(dateString).toLocaleDateString("en-US", {
-      month: "long",
-      day: "numeric",
-    });
-
-  const getAge = (dateString) => {
-    const today = new Date();
-    const birthDate = new Date(dateString);
-    let age = today.getFullYear() - birthDate.getFullYear();
-    const monthDiff = today.getMonth() - birthDate.getMonth();
-    if (
-      monthDiff < 0 ||
-      (monthDiff === 0 && today.getDate() < birthDate.getDate())
-    ) {
-      age--;
-    }
-    return age;
-  };
 
   if (loading) return <Loading />;
 
@@ -382,14 +349,16 @@ function BirthdayList() {
               </div>
             ) : (
               filteredBirthdays.map((birthday) => {
-                const daysUntil = getDaysUntilBirthday(birthday.birthdate);
+                const daysUntil = daysUntilBirthday(birthday.birthdate);
                 const isToday = daysUntil === 0;
                 const relationConfig = getRelationConfig(birthday.relation);
 
                 return (
                   <div
                     key={birthday._id}
-                    className={`group bg-white dark:bg-gray-800 rounded-lg shadow-sm border transition-colors ${
+                    /* `relative` anchors the TODAY badge below, which is
+                       absolutely positioned. */
+                    className={`group relative bg-white dark:bg-gray-800 rounded-lg shadow-sm border transition-colors ${
                       isToday
                         ? "border-yellow-400 bg-yellow-50 dark:bg-yellow-900/10"
                         : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
@@ -437,10 +406,12 @@ function BirthdayList() {
                             <div className="flex items-center space-x-3 text-sm text-gray-600 dark:text-gray-400 mb-2">
                               <div className="flex items-center space-x-1">
                                 <Calendar className="w-4 h-4" />
-                                <span>{formatDate(birthday.birthdate)}</span>
+                                <span>
+                                  {formatBirthday(birthday.birthdate)}
+                                </span>
                               </div>
                               <span>•</span>
-                              <span>Age {getAge(birthday.birthdate)}</span>
+                              <span>Age {currentAge(birthday.birthdate)}</span>
                             </div>
 
                             <div className="flex items-center space-x-3">

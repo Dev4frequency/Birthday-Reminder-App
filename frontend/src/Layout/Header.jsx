@@ -1,5 +1,5 @@
 import { useRef, useState, useEffect } from "react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth.js";
 import { useTheme } from "../hooks/useTheme.js";
 import { LogOut, Moon, Sun, Gift, Cake } from "lucide-react";
 import { useLocation, useNavigate } from "react-router-dom";
