@@ -1,9 +1,11 @@
 // server.js
 import dotenv from "dotenv";
 dotenv.config();
+import crypto from "node:crypto";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
+import cron from "node-cron";
 
 import connectDB from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
@@ -51,8 +53,31 @@ app.get("/api/ping", (req, res) => {
   res.status(200).send("pong");
 });
 
-// --- NEW SECURE CRON TRIGGER ENDPOINT ---
-app.post("/api/cron/trigger", async (req, res) => {
+/**
+ * The scheduler's secret can arrive two ways: `x-cron-secret` for anything we
+ * call by hand, and `Authorization: Bearer` because that is the only header
+ * Vercel Cron sends — it reads CRON_SECRET from the environment itself and
+ * does not let you add custom headers.
+ */
+const presentedCronSecret = (req) => {
+  const bearer = req.headers.authorization;
+  if (bearer?.startsWith("Bearer ")) return bearer.slice("Bearer ".length);
+  return req.headers["x-cron-secret"];
+};
+
+const cronSecretMatches = (presented) => {
+  if (typeof presented !== "string") return false;
+  const expected = Buffer.from(process.env.CRON_SECRET);
+  const actual = Buffer.from(presented);
+  // Compared byte-by-byte in constant time so the endpoint can't be used to
+  // guess the secret one character at a time. Lengths must match first,
+  // because timingSafeEqual throws on differing lengths.
+  return (
+    expected.length === actual.length && crypto.timingSafeEqual(expected, actual)
+  );
+};
+
+const handleCronTrigger = async (req, res) => {
   try {
     // Secure the endpoint with a secret key from environment variables.
     // Guard the env var first: without this, an unset CRON_SECRET would make
@@ -62,8 +87,7 @@ app.post("/api/cron/trigger", async (req, res) => {
       return res.status(503).json({ message: "Cron is not configured." });
     }
 
-    const cronSecret = req.headers["x-cron-secret"];
-    if (cronSecret !== process.env.CRON_SECRET) {
+    if (!cronSecretMatches(presentedCronSecret(req))) {
       console.warn("⚠️ Unauthorized cron attempt detected.");
       return res.status(401).json({ message: "Unauthorized" });
     }
@@ -92,11 +116,50 @@ app.post("/api/cron/trigger", async (req, res) => {
       .status(500)
       .json({ message: "An unexpected error occurred on the server." });
   }
-});
+};
+
+// GET as well as POST: Vercel Cron only issues GET requests.
+app.post("/api/cron/trigger", handleCronTrigger);
+app.get("/api/cron/trigger", handleCronTrigger);
 
 app.use("/api/users", authRoutes);
 app.use("/api/birthdays", birthdayRoutes);
 
+/**
+ * On a long-running host (a VPS, Railway, Render, a container) nothing external
+ * calls the trigger, so the process schedules itself. On Vercel this stays off
+ * — the platform's own cron calls the endpoint instead, and a serverless
+ * function isn't alive between requests to run a timer anyway.
+ *
+ * Without one of the two, the reminder job never runs at all: `node-cron` was a
+ * dependency of this project for months without ever being imported.
+ */
+const startInternalScheduler = () => {
+  if (process.env.ENABLE_INTERNAL_CRON !== "true") return;
+
+  // Default 02:00 UTC daily. REMINDER_CRON overrides it.
+  const expression = process.env.REMINDER_CRON || "0 2 * * *";
+  if (!cron.validate(expression)) {
+    console.error(`❌ REMINDER_CRON "${expression}" is not a valid schedule.`);
+    return;
+  }
+
+  cron.schedule(expression, async () => {
+    console.log("⏰ Internal scheduler firing the birthday reminder job.");
+    try {
+      const result = await runBirthdayReminders();
+      if (!result.success) {
+        console.error("❌ Scheduled reminder run reported failure:", result);
+      }
+    } catch (error) {
+      console.error("❌ Scheduled reminder run threw:", error);
+    }
+  });
+
+  console.log(`🗓️  Internal reminder schedule active: "${expression}" (UTC).`);
+};
+
 app.listen(PORT, () => {
   console.log(`Server is running on ${PORT}`);
+  startInternalScheduler();
 });

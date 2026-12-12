@@ -20,29 +20,48 @@ const startOfTodayUTC = () => {
 const dateKey = (date) => date.toISOString().slice(0, 10);
 
 /**
+ * The day we should warn about a birthday falling in `year`: the birthday
+ * itself, shifted back by `daysBefore`.
+ *
+ * 29 February is deliberately left to `Date.UTC` to normalise — in a common
+ * year it rolls to 1 March, which is the same convention the frontend uses in
+ * `utils/dates.js`.
+ */
+const reminderDayFor = (birthDate, year, daysBefore) => {
+  const occurrence = new Date(
+    Date.UTC(year, birthDate.getUTCMonth(), birthDate.getUTCDate())
+  );
+  occurrence.setUTCDate(occurrence.getUTCDate() - daysBefore);
+  return occurrence;
+};
+
+/**
  * Is today the day we should warn this user about this birthday?
  * `notifyBeforeDays` is per-birthday, so the reminder day is the birthday
  * shifted back by that many days.
+ *
+ * Both this year's and next year's occurrence are checked, because subtracting
+ * the lead time can push the reminder into the previous calendar year. Testing
+ * only the current year silently lost every January birthday: on 31 Dec 2026 a
+ * 1 Jan birthday was compared against 31 Dec 2025, and on 1 Jan 2027 against
+ * 31 Dec 2026 — so it never matched, in any year. The larger the lead time the
+ * more of January disappeared, and nothing anywhere reported it.
  */
-const isReminderDueToday = (birthday, todayUTC) => {
+export const isReminderDueToday = (birthday, todayUTC) => {
   if (!birthday.birthdate) return false;
 
   const birthDate = new Date(birthday.birthdate);
   if (Number.isNaN(birthDate.getTime())) return false;
 
-  const thisYearBirthday = new Date(
-    Date.UTC(
-      todayUTC.getUTCFullYear(),
-      birthDate.getUTCMonth(),
-      birthDate.getUTCDate()
-    )
+  const daysBefore = Number(birthday.notifyBeforeDays ?? 1);
+  if (!Number.isFinite(daysBefore) || daysBefore < 0) return false;
+
+  const thisYear = todayUTC.getUTCFullYear();
+  return [thisYear, thisYear + 1].some(
+    (year) =>
+      reminderDayFor(birthDate, year, daysBefore).getTime() ===
+      todayUTC.getTime()
   );
-
-  const daysBefore = birthday.notifyBeforeDays ?? 1;
-  const reminderDate = new Date(thisYearBirthday);
-  reminderDate.setUTCDate(reminderDate.getUTCDate() - daysBefore);
-
-  return reminderDate.getTime() === todayUTC.getTime();
 };
 
 const describeLeadTime = (daysBefore) => {
@@ -199,6 +218,15 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     // before the failure.
     status.success = false;
     status.message = error.message;
+  }
+
+  // A send that threw is a failure, not a footnote. Previously only the outer
+  // catch could clear this flag, so a revoked mail password produced
+  // `sent: 0, failed: 300, success: true` and an HTTP 200 — the scheduler's
+  // health check stayed green while every reminder silently died.
+  if (status.success && status.failed > 0) {
+    status.success = false;
+    status.message = `${status.failed} reminder email(s) failed to send.`;
   }
 
   console.log(

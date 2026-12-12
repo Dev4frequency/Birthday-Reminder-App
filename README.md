@@ -80,6 +80,12 @@ CLIENT_URL=https://your-app.vercel.app
 # refuses to run if this is unset.
 CRON_SECRET=replace_with_a_long_random_string
 
+# Run the reminder job from inside this process. Leave off on Vercel,
+# where the platform's own cron calls the endpoint instead. See
+# "Email Reminders" below.
+ENABLE_INTERNAL_CRON=false
+REMINDER_CRON=0 2 * * *
+
 # Reminder emails. EMAIL_PASS must be a Google App Password (16 characters),
 # not your account password — Gmail rejects account passwords over SMTP.
 # https://myaccount.google.com/apppasswords
@@ -132,15 +138,46 @@ Signup, login and Google sign-in are rate limited to 20 attempts per IP per 15 m
 
 ## 📬 Email Reminders
 
-The reminder job groups each user's due birthdays into a single email and sends it `notifyBeforeDays` days ahead (set per birthday, default 1).
+The reminder job groups each user's due birthdays into a single email and sends it `notifyBeforeDays` days ahead (set per birthday, default 1). All date maths is done in UTC, and a 29 February birthday is reminded on 1 March in common years.
 
-Trigger it with an authenticated request:
+### Scheduling
+
+The job needs something to call it — pick whichever matches your host.
+
+**On Vercel** the schedule ships in `backend/vercel.json` and runs daily at 02:00 UTC. Set `CRON_SECRET` as a project environment variable; Vercel sends it automatically as `Authorization: Bearer`.
+
+**On a long-running host** (VPS, Railway, Render, Docker) the process can schedule itself:
+
+```bash
+ENABLE_INTERNAL_CRON=true      # off by default
+REMINDER_CRON="0 2 * * *"      # optional, this is the default (UTC)
+```
+
+**Any external scheduler** (cron-job.org, GitHub Actions) can call the endpoint directly. Both `GET` and `POST` work, and the secret may be sent either way:
 
 ```bash
 curl -X POST https://your-api/api/cron/trigger -H "x-cron-secret: $CRON_SECRET"
+curl        https://your-api/api/cron/trigger -H "Authorization: Bearer $CRON_SECRET"
 ```
 
-Point a scheduler (Vercel Cron, cron-job.org, GitHub Actions) at that endpoint once a day.
+Use exactly one of the three — the job skips users it has already emailed today, but running two schedulers is still pointless work.
+
+### Knowing it worked
+
+The endpoint returns a summary and **fails loudly**: if any email fails to send, the response is a `500` with `success: false`, so an uptime monitor pointed at it will go red rather than silently reporting green while reminders stop.
+
+```json
+{ "success": true, "message": "Job finished.", "sent": 3, "failed": 0, "skipped": 1 }
+```
+
+## 🧪 Tests
+
+```bash
+cd backend
+npm test
+```
+
+Covers the reminder date logic — year boundaries, leap years, lead times and bad input — using Node's built-in test runner, so there is nothing extra to install.
 
 ## 📜 License
 
