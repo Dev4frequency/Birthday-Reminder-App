@@ -42,6 +42,18 @@ const birthdaySchema = new mongoose.Schema(
       default: 1,
       min: 0,
     },
+    /**
+     * The `yyyy-mm-dd` on which this particular birthday was last announced.
+     *
+     * The ledger has to live here rather than on the user. A single flag on the
+     * user meant the first reminder sent on a given day marked that user as
+     * "done", so every other birthday due the same day was skipped — and the
+     * next day their reminder date had passed, so it was never sent at all.
+     */
+    lastNotifiedOn: {
+      type: String,
+      default: null,
+    },
   },
   { timestamps: true }
 );

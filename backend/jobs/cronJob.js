@@ -64,6 +64,37 @@ export const isReminderDueToday = (birthday, todayUTC) => {
   );
 };
 
+/**
+ * Collects today's due birthdays into one entry per user, so each user gets a
+ * single email covering all of them.
+ *
+ * Skips any birthday already announced today. That check used to live on the
+ * user as one `reminderSentOn` flag, which meant the first reminder of the day
+ * marked the whole user as done: if a friend and your mother shared a reminder
+ * day, you heard about one of them and never about the other, because by the
+ * next run that reminder date had passed. The ledger is per birthday now.
+ */
+export const groupDueBirthdays = (birthdays, todayUTC, todayKey, force) => {
+  const dueByUser = new Map();
+
+  for (const birthday of birthdays) {
+    if (!isReminderDueToday(birthday, todayUTC)) continue;
+    if (!force && birthday.lastNotifiedOn === todayKey) continue;
+
+    const key = String(birthday.userId);
+    if (!dueByUser.has(key)) {
+      dueByUser.set(key, { userId: birthday.userId, reminders: [] });
+    }
+    dueByUser.get(key).reminders.push({
+      id: birthday._id,
+      name: birthday.name,
+      daysBefore: birthday.notifyBeforeDays ?? 1,
+    });
+  }
+
+  return dueByUser;
+};
+
 const describeLeadTime = (daysBefore) => {
   if (daysBefore <= 0) return "is <strong>today</strong>!";
   if (daysBefore === 1) return "is <strong>tomorrow</strong>!";
@@ -148,22 +179,10 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     // fine for ten users, N+1 round trips for a thousand.
     const birthdays = await Birthday.find(
       {},
-      "userId name birthdate notifyBeforeDays"
+      "userId name birthdate notifyBeforeDays lastNotifiedOn"
     ).lean();
 
-    const dueByUser = new Map();
-    for (const birthday of birthdays) {
-      if (!isReminderDueToday(birthday, todayUTC)) continue;
-
-      const key = String(birthday.userId);
-      if (!dueByUser.has(key)) {
-        dueByUser.set(key, { userId: birthday.userId, reminders: [] });
-      }
-      dueByUser.get(key).reminders.push({
-        name: birthday.name,
-        daysBefore: birthday.notifyBeforeDays ?? 1,
-      });
-    }
+    const dueByUser = groupDueBirthdays(birthdays, todayUTC, todayKey, force);
 
     if (dueByUser.size === 0) {
       console.log("📭 No reminders due today.");
@@ -172,29 +191,50 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
 
     // A second query, for only the users who actually need an email.
     const userIds = [...dueByUser.values()].map((entry) => entry.userId);
-    const users = await User.find(
-      { _id: { $in: userIds } },
-      "name email reminderSentOn"
-    ).lean();
+    const users = await User.find({ _id: { $in: userIds } }, "name email").lean();
 
     for (const user of users) {
-      // The trigger endpoint can be called by hand as well as by the
-      // scheduler, so without this guard a second run on the same day would
-      // email everybody twice.
-      if (!force && user.reminderSentOn === todayKey) {
-        console.log(`⏭️  ${user.email} already notified today; skipping.`);
+      const entry = dueByUser.get(String(user._id));
+      if (!entry) continue;
+
+      // Claim these birthdays before sending, in one conditional write. Two
+      // overlapping runs — a scheduler retry after a timeout, say — would
+      // otherwise both read "not sent yet" and both email. Whichever run wins
+      // the write sends; the other sees nothing left to claim and stands down.
+      let claimed = entry.reminders;
+      if (!force) {
+        const ids = entry.reminders.map((r) => r.id);
+        const claim = await Birthday.updateMany(
+          { _id: { $in: ids }, lastNotifiedOn: { $ne: todayKey } },
+          { $set: { lastNotifiedOn: todayKey } }
+        );
+
+        if (claim.modifiedCount === 0) {
+          console.log(`⏭️  ${user.email} already notified today; skipping.`);
+          status.skipped++;
+          continue;
+        }
+
+        // Re-read so the email lists exactly what this run claimed, never a
+        // birthday another run is already emailing about.
+        const mine = await Birthday.find(
+          { _id: { $in: ids }, lastNotifiedOn: todayKey },
+          "_id"
+        ).lean();
+        const mineIds = new Set(mine.map((b) => String(b._id)));
+        claimed = entry.reminders.filter((r) => mineIds.has(String(r.id)));
+      }
+
+      if (claimed.length === 0) {
         status.skipped++;
         continue;
       }
 
-      const entry = dueByUser.get(String(user._id));
-      if (!entry) continue;
-
       try {
         await sendMail({
           to: user.email,
-          subject: `🎉 You have ${entry.reminders.length} birthday reminder(s) today!`,
-          html: buildEmailHtml(user, entry.reminders),
+          subject: `🎉 You have ${claimed.length} birthday reminder(s) today!`,
+          html: buildEmailHtml(user, claimed),
         });
 
         await User.updateOne(
@@ -209,6 +249,21 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
           `❌ Failed to send email to ${user.email}:`,
           emailError.message
         );
+
+        // Release the claim so a later run retries today rather than marking
+        // these as delivered when nothing arrived.
+        if (!force) {
+          await Birthday.updateMany(
+            { _id: { $in: claimed.map((r) => r.id) } },
+            { $set: { lastNotifiedOn: null } }
+          ).catch((rollbackError) =>
+            console.error(
+              "❌ Could not release the reminder claim:",
+              rollbackError.message
+            )
+          );
+        }
+
         status.failed++;
       }
     }
