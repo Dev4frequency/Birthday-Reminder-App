@@ -1,6 +1,8 @@
 // models/Birthday.js
 import mongoose from "mongoose";
 
+const EARLIEST_BIRTHDATE = new Date("1900-01-01T00:00:00.000Z");
+
 const birthdaySchema = new mongoose.Schema(
   {
     userId: {
@@ -15,20 +17,44 @@ const birthdaySchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      // A name has to fit in an email subject and a card. Without a ceiling the
+      // server accepted a megabyte here, which then went into the reminder
+      // email and had the whole message rejected by the mail provider — losing
+      // the reminders for every other birthday batched into it.
+      maxlength: [80, "That name is too long (80 characters maximum)."],
     },
     birthdate: {
       type: Date,
       required: true,
+      validate: [
+        {
+          validator: (value) => value <= new Date(),
+          message: "A birth date can't be in the future.",
+        },
+        {
+          // Nobody using this app was born before photography. A floor keeps
+          // typos like "0202-05-01" out, where a slipped digit would otherwise
+          // be stored and quietly produce an age in the hundreds.
+          validator: (value) => value >= EARLIEST_BIRTHDATE,
+          message: "That birth date is too far in the past.",
+        },
+      ],
     },
     relation: {
       type: String,
-      enum: ["Friend", "Family", "Colleague", "Relative", "Partner", "Other"],
+      enum: {
+        values: ["Friend", "Family", "Colleague", "Relative", "Partner", "Other"],
+        // Mongoose's default message quotes the rejected value and names the
+        // schema path, which tells a stranger how the database is shaped.
+        message: "Pick one of the listed relationships.",
+      },
       default: "Other",
     },
     note: {
       type: String,
       default: "",
       trim: true,
+      maxlength: [500, "That note is too long (500 characters maximum)."],
     },
     imageUrl: {
       type: String,
@@ -40,7 +66,14 @@ const birthdaySchema = new mongoose.Schema(
     notifyBeforeDays: {
       type: Number,
       default: 1,
-      min: 0,
+      min: [0, "Reminder lead time can't be negative."],
+      // A year's notice is the most that can be meaningful, and anything past
+      // it would push the reminder day into a previous occurrence entirely.
+      max: [365, "Reminder lead time can't be more than 365 days."],
+      validate: {
+        validator: Number.isInteger,
+        message: "Reminder lead time must be a whole number of days.",
+      },
     },
     /**
      * The `yyyy-mm-dd` on which this particular birthday was last announced.

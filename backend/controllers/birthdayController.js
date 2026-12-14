@@ -1,6 +1,30 @@
 // controllers/birthdayController.js
 import Birthday from "../models/Birthday.js";
 import cloudinary, { isCloudinaryConfigured } from "../utils/cloudinary.js";
+import { isValidId, respondToError } from "../utils/httpErrors.js";
+
+/**
+ * Is this the same person, already saved?
+ *
+ * Checked in the controller rather than enforced by a unique index, because
+ * accounts created before this check may already hold duplicates and building
+ * a unique index over them would fail at deploy time. Two simultaneous
+ * identical requests could still slip through; the cost of that is one
+ * duplicate row, which the user can delete.
+ */
+const findDuplicate = async (userId, name, birthdate, excludeId) => {
+  if (!name || !birthdate) return null;
+
+  const parsed = new Date(birthdate);
+  if (Number.isNaN(parsed.getTime())) return null;
+
+  return Birthday.findOne({
+    userId,
+    name: String(name).trim(),
+    birthdate: parsed,
+    ...(excludeId ? { _id: { $ne: excludeId } } : {}),
+  }).lean();
+};
 
 /**
  * Upload image to Cloudinary (helper)
@@ -66,19 +90,35 @@ export const addBirthday = async (req, res) => {
         .json({ message: "Name and birthdate are required" });
     }
 
-    const photo = await tryUploadPhoto(req.file);
+    const duplicate = await findDuplicate(req.user.id, name, birthdate);
+    if (duplicate) {
+      return res.status(409).json({
+        message: `${duplicate.name} is already saved with that birth date.`,
+      });
+    }
 
-    // Save birthday
-    const birthday = await Birthday.create({
+    // Validate before uploading: a rejected birthday that already pushed its
+    // photo to Cloudinary leaves an orphan image nothing will ever delete.
+    const draft = new Birthday({
       userId: req.user.id,
       name,
       birthdate,
       relation,
       note,
-      imageUrl: photo.imageUrl ?? null,
-      cloudinaryId: photo.cloudinaryId ?? null,
-      notifyBeforeDays: notifyBeforeDays ?? 1, // default to 1 day before
+      // An empty string arrives when the form field is cleared, and `?? 1`
+      // doesn't catch it — `"" ?? 1` is `""`, which casts to 0.
+      notifyBeforeDays:
+        notifyBeforeDays === "" || notifyBeforeDays === undefined
+          ? 1
+          : notifyBeforeDays,
     });
+    await draft.validate();
+
+    const photo = await tryUploadPhoto(req.file);
+    draft.imageUrl = photo.imageUrl ?? null;
+    draft.cloudinaryId = photo.cloudinaryId ?? null;
+
+    const birthday = await draft.save();
 
     res.status(201).json({
       message: "Birthday added successfully",
@@ -86,7 +126,7 @@ export const addBirthday = async (req, res) => {
       ...(photo.warning ? { photoWarning: photo.warning } : {}),
     });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
+    respondToError(res, error, "Couldn't save that birthday.");
   }
 };
 
@@ -101,7 +141,7 @@ export const getBirthdays = async (req, res) => {
     });
     res.status(200).json(birthdays);
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
+    respondToError(res, error, "Couldn't load your birthdays.");
   }
 };
 
@@ -111,6 +151,9 @@ export const getBirthdays = async (req, res) => {
  */
 export const updateBirthday = async (req, res) => {
   try {
+    if (!isValidId(req.params.id))
+      return res.status(404).json({ message: "Birthday not found" });
+
     const birthday = await Birthday.findOne({
       _id: req.params.id,
       userId: req.user.id,
@@ -119,6 +162,33 @@ export const updateBirthday = async (req, res) => {
       return res.status(404).json({ message: "Birthday not found" });
 
     const { name, birthdate, relation, note, notifyBeforeDays } = req.body;
+
+    // Apply the text fields first and validate, so an invalid edit is rejected
+    // before a photo is pushed to Cloudinary and orphaned there.
+    //
+    // `!== undefined` rather than a truthy check: `if (name)` silently dropped
+    // an empty name and still answered "updated successfully", so the user was
+    // told their change had saved when nothing had happened.
+    if (name !== undefined) birthday.name = name;
+    if (birthdate !== undefined) birthday.birthdate = birthdate;
+    if (relation !== undefined) birthday.relation = relation;
+    if (note !== undefined) birthday.note = note;
+    if (notifyBeforeDays !== undefined && notifyBeforeDays !== "")
+      birthday.notifyBeforeDays = notifyBeforeDays;
+
+    await birthday.validate();
+
+    const duplicate = await findDuplicate(
+      req.user.id,
+      birthday.name,
+      birthday.birthdate,
+      birthday._id
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        message: `${duplicate.name} is already saved with that birth date.`,
+      });
+    }
 
     // Replace the photo only once the new one is safely stored. The old order
     // destroyed the existing image first, so a failed upload left the birthday
@@ -141,14 +211,6 @@ export const updateBirthday = async (req, res) => {
       }
     }
 
-    // Update other fields
-    if (name) birthday.name = name;
-    if (birthdate) birthday.birthdate = birthdate;
-    if (relation) birthday.relation = relation;
-    if (note !== undefined) birthday.note = note;
-    if (notifyBeforeDays !== undefined)
-      birthday.notifyBeforeDays = notifyBeforeDays;
-
     await birthday.save();
     res.status(200).json({
       message: "Birthday updated successfully",
@@ -156,7 +218,7 @@ export const updateBirthday = async (req, res) => {
       ...(photo.warning ? { photoWarning: photo.warning } : {}),
     });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
+    respondToError(res, error, "Couldn't update that birthday.");
   }
 };
 
@@ -166,6 +228,9 @@ export const updateBirthday = async (req, res) => {
  */
 export const deleteBirthday = async (req, res) => {
   try {
+    if (!isValidId(req.params.id))
+      return res.status(404).json({ message: "Birthday not found" });
+
     const birthday = await Birthday.findOne({
       _id: req.params.id,
       userId: req.user.id,
@@ -187,6 +252,6 @@ export const deleteBirthday = async (req, res) => {
     await birthday.deleteOne();
     res.status(200).json({ message: "Birthday deleted successfully" });
   } catch (error) {
-    res.status(500).json({ message: "Server error", error: error.message });
+    respondToError(res, error, "Couldn't delete that birthday.");
   }
 };

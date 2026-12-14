@@ -14,6 +14,23 @@ const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const TOKEN_TTL = "7d";
 const MIN_PASSWORD_LENGTH = 8;
+const MAX_PASSWORD_BYTES = 72; // bcrypt ignores anything beyond this.
+
+/** The one place that decides whether a password is usable. Null when it is. */
+const describePasswordProblem = (password) => {
+  // A JSON number has no `length`, so `password.length < 8` was false and the
+  // value reached bcrypt, which rejects non-strings — a 400 turning into a 500.
+  if (typeof password !== "string") return "Password must be text.";
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
+  }
+  // bcrypt silently ignores everything past 72 bytes, so a longer password
+  // would be accepted and then match on only its first 72.
+  if (Buffer.byteLength(password, "utf8") > MAX_PASSWORD_BYTES) {
+    return "That password is too long.";
+  }
+  return null;
+};
 const RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
 
 /**
@@ -36,6 +53,32 @@ const rememberTimeZone = async (user, timeZone) => {
 
 // Normalise so "Yash@Gmail.com " and "yash@gmail.com" are the same account.
 const normaliseEmail = (email) => String(email || "").trim().toLowerCase();
+
+/**
+ * Reads a date of birth, or explains why it can't.
+ *
+ * `updateDob` validated this properly while `signup` stored `dob || null`
+ * unchecked, so the same field could be saved as the year 2099 through one
+ * route and refused through the other.
+ */
+const parseDob = (dob) => {
+  if (dob === undefined || dob === null || dob === "") {
+    return { value: null };
+  }
+
+  const parsed = new Date(dob);
+  if (Number.isNaN(parsed.getTime())) {
+    return { error: "That date of birth isn't a valid date." };
+  }
+  if (parsed > new Date()) {
+    return { error: "A date of birth can't be in the future." };
+  }
+  if (parsed < new Date("1900-01-01T00:00:00.000Z")) {
+    return { error: "That date of birth is too far in the past." };
+  }
+
+  return { value: parsed };
+};
 
 const isValidEmail = (email) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
@@ -82,11 +125,14 @@ export const signup = async (req, res) => {
         .json({ success: false, message: "Please enter a valid email address." });
     }
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      return res.status(400).json({
-        success: false,
-        message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
-      });
+    const passwordProblem = describePasswordProblem(password);
+    if (passwordProblem) {
+      return res.status(400).json({ success: false, message: passwordProblem });
+    }
+
+    const dobResult = parseDob(dob);
+    if (dobResult.error) {
+      return res.status(400).json({ success: false, message: dobResult.error });
     }
 
     const existing = await UserModel.findOne({ email });
@@ -100,7 +146,7 @@ export const signup = async (req, res) => {
     // The pre-save hook hashes the password.
     const user = await UserModel.create({
       name: String(name).trim(),
-      dob: dob || null,
+      dob: dobResult.value,
       email,
       password,
       // Reminders are only useful at the right time of day, and only the
@@ -357,11 +403,11 @@ export const resetPassword = async (req, res) => {
       });
     }
 
-    if (password.length < MIN_PASSWORD_LENGTH) {
-      return res.status(400).json({
-        success: false,
-        message: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`,
-      });
+    const passwordProblem = describePasswordProblem(password);
+    if (passwordProblem) {
+      return res
+        .status(400)
+        .json({ success: false, message: passwordProblem });
     }
 
     // Matching on the hash and the expiry together means an expired token is
@@ -431,18 +477,14 @@ export const updateDob = async (req, res) => {
       return res.status(400).json({ message: "Date of birth is required" });
     }
 
-    const parsedDob = new Date(dob);
-    if (isNaN(parsedDob.getTime())) {
-      return res.status(400).json({ message: "Invalid date format" });
-    }
-
-    if (parsedDob > new Date()) {
-      return res.status(400).json({ message: "DOB cannot be in the future" });
+    const dobResult = parseDob(dob);
+    if (dobResult.error) {
+      return res.status(400).json({ message: dobResult.error });
     }
 
     const updatedUser = await UserModel.findByIdAndUpdate(
       req.user.id,
-      { dob: parsedDob },
+      { dob: dobResult.value },
       { new: true, select: "-googleId -__v -passwordChangedAt -reminderSentOn" }
     );
 

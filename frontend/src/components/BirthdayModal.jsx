@@ -239,6 +239,10 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
             <input
               name="name"
               type="text"
+              /* Matches the server's limit, so the browser stops the user at
+                 the boundary instead of letting them type a name that will
+                 come back rejected. */
+              maxLength={80}
               value={formData.name}
               onChange={handleChange}
               className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
@@ -337,6 +341,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
             <textarea
               name="note"
               rows={3}
+              maxLength={500}
               value={formData.note}
               onChange={handleChange}
               className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none"
