@@ -74,13 +74,41 @@ router.post("/google-login", authLimiter, googleLogin);
 router.post("/forgot-password", forgotPasswordLimiter, forgotPassword);
 router.post("/reset-password/:token", authLimiter, resetPassword);
 
-// Public: opened from an email client by someone who is not signed in. The
-// token in the path is the authorisation.
-router.get("/unsubscribe/:token", unsubscribe);
+/**
+ * Public, because the token in the path is the authorisation — nobody signs in
+ * to stop being emailed, and if the only way out is a forgotten password they
+ * press "Report spam" instead.
+ *
+ * POST as well as GET: the `List-Unsubscribe-Post` header we send advertises
+ * RFC 8058 one-click, and Gmail and Outlook honour that by sending a **POST**.
+ * With only GET registered, their native Unsubscribe button hit the catch-all
+ * 404 — so the button failed, the mail kept coming, and the reader reached for
+ * the spam button after all.
+ */
+const unsubscribeLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { success: false, message: "Too many requests." },
+});
 
-router.get("/me", authMiddleware, getMe);
-router.delete("/me", authMiddleware, deleteAccount);
-router.post("/notifications", authMiddleware, setNotifications);
-router.put("/dob", authMiddleware, updateDob);
+router.get("/unsubscribe/:token", unsubscribeLimiter, unsubscribe);
+router.post("/unsubscribe/:token", unsubscribeLimiter, unsubscribe);
+
+// Authenticated, but still worth a ceiling: each one is an unbounded write,
+// and deleting an account walks every photo the user ever uploaded.
+const accountLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: { success: false, message: "Too many requests." },
+});
+
+router.get("/me", authMiddleware, accountLimiter, getMe);
+router.delete("/me", authMiddleware, accountLimiter, deleteAccount);
+router.post("/notifications", authMiddleware, accountLimiter, setNotifications);
+router.put("/dob", authMiddleware, accountLimiter, updateDob);
 
 export default router;

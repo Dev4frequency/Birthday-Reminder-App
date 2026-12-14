@@ -30,9 +30,17 @@ const allowedOrigins = [
 
 const app = express();
 
-// Behind Vercel / any reverse proxy the client IP arrives in X-Forwarded-For.
-// Without this the rate limiter would bucket every request under the proxy IP.
-app.set("trust proxy", 1);
+/**
+ * How many proxies sit in front of this process.
+ *
+ * Behind Vercel the client IP arrives in X-Forwarded-For and one hop is right.
+ * Anywhere else — a VPS, a container, a local run — nothing rewrites that
+ * header, so trusting it lets a client pick their own `req.ip` and therefore
+ * their own rate-limit bucket, one fresh bucket per request. Defaults to 0 so
+ * an unconfigured deploy fails closed (bucketing by socket address) instead of
+ * silently disabling every limiter.
+ */
+app.set("trust proxy", Number(process.env.TRUST_PROXY_HOPS ?? 0));
 
 app.use(
   cors({
@@ -49,6 +57,28 @@ app.use(
 );
 app.use(helmet());
 app.use(express.json({ limit: "100kb" }));
+
+/**
+ * Refuse to start on a configuration that is quietly insecure.
+ *
+ * `JWT_SECRET` had no check of any kind. A short or guessable value is not a
+ * degraded mode — every token in the system can be forged offline from one
+ * signed-up account, and `userId` is the only claim that matters. The same
+ * applies to `CRON_SECRET`, which gates an endpoint that can mail every user.
+ */
+const requireStrongSecret = (name, minimumLength = 32) => {
+  const value = process.env[name];
+  if (!value || value.length < minimumLength) {
+    console.error(
+      `❌ ${name} must be set and at least ${minimumLength} characters. ` +
+        `Generate one with: openssl rand -hex 32`
+    );
+    process.exit(1);
+  }
+};
+
+requireStrongSecret("JWT_SECRET");
+requireStrongSecret("CRON_SECRET");
 
 // Startup is the one place where giving up is the right answer: with no
 // database the process can serve nothing. Everywhere else connectDB throws and

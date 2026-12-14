@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import bcrypt from "bcryptjs";
 import UserModel from "../models/User.js";
 import jwt from "jsonwebtoken";
 import {
@@ -16,6 +17,17 @@ const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 const TOKEN_TTL = "7d";
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_BYTES = 72; // bcrypt ignores anything beyond this.
+
+/**
+ * A real bcrypt comparison against a throwaway hash.
+ *
+ * Used on every failed sign-in path so that "no such account", "wrong
+ * password" and "Google-only account" all cost the same ~80ms. Without it the
+ * response time alone told an attacker which addresses are registered.
+ */
+const DUMMY_HASH = bcrypt.hashSync("frequency-dummy-password", 10);
+const compareAgainstDummyHash = () =>
+  bcrypt.compare("frequency-dummy-password-x", DUMMY_HASH).catch(() => false);
 
 /** The one place that decides whether a password is usable. Null when it is. */
 const describePasswordProblem = (password) => {
@@ -199,14 +211,24 @@ export const login = async (req, res) => {
         .status(401)
         .json({ success: false, message: "Incorrect email or password." });
 
-    if (!user) return invalid();
+    // A non-string password used to reach bcrypt, which rejects it by
+    // throwing — producing a 500 for an existing account and a 401 for an
+    // unknown one. That difference was a clean, unauthenticated oracle for
+    // "does this address have an account", which is exactly what the shared
+    // message above exists to hide.
+    if (typeof password !== "string") {
+      await compareAgainstDummyHash();
+      return invalid();
+    }
 
-    if (!user.password) {
-      return res.status(409).json({
-        success: false,
-        message:
-          "This account was created with Google. Please continue with Google.",
-      });
+    if (!user || !user.password) {
+      // Still spend the time a real comparison would. Skipping it returned in
+      // ~5ms for an unknown address against ~87ms for a known one — a 17x
+      // difference anyone can measure with a stopwatch, no timing attack
+      // required. Google-only accounts take this path too, because a distinct
+      // 409 was itself a third way to confirm an address.
+      await compareAgainstDummyHash();
+      return invalid();
     }
 
     const matches = await user.comparePassword(password);
@@ -279,6 +301,17 @@ export const googleLogin = async (req, res) => {
         timeZone: normaliseTimeZone(req.body.timeZone),
       });
     } else {
+      // A Google account whose `sub` differs from the one we stored is a
+      // different person on the same address — which happens when a Workspace
+      // admin deletes a leaver and recreates the address for someone new.
+      // Signing them in would hand over the original owner's data.
+      if (user.googleId && user.googleId !== sub) {
+        return res.status(403).json({
+          success: false,
+          message: "That Google account doesn't match this one.",
+        });
+      }
+
       if (!user.googleId) {
         // Existing password account signing in with the same Google email —
         // link the two rather than creating a duplicate.
