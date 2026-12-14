@@ -3,6 +3,59 @@ import mongoose from "mongoose";
 
 const EARLIEST_BIRTHDATE = new Date("1900-01-01T00:00:00.000Z");
 
+/**
+ * Invisible characters have no place in a person's name, and two kinds of harm
+ * come from allowing them:
+ *
+ *   - **Spoofing.** U+202E (right-to-left override) and its relatives reorder
+ *     everything after them when displayed. A name saved as "Mum‮evil.site"
+ *     renders as something else entirely in the reminder email, which is a
+ *     ready-made phishing primitive sent from our own verified sender.
+ *   - **A hard failure.** A NUL byte reaches MongoDB inside the duplicate
+ *     lookup's regular expression, and BSON refuses to serialise it — turning
+ *     a malformed name into a 500 from deep inside the driver.
+ *
+ * Ordinary scripts, accents, emoji and joiners are untouched; only C0/C1
+ * controls and the bidirectional overrides are refused.
+ */
+const CONTROL_CHARACTERS =
+  // eslint-disable-next-line no-control-regex
+  /[\u0000-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+
+const hasNoControlCharacters = (value) =>
+  typeof value !== "string" || !CONTROL_CHARACTERS.test(value);
+
+/**
+ * Reduces any accepted date form to midnight UTC on the calendar day meant.
+ *
+ * A bare `yyyy-mm-dd` is read field by field rather than parsed, because
+ * `new Date("1990-7-15")` resolves in the server's local timezone while
+ * `new Date("1990-07-15")` resolves in UTC — the same input meaning two
+ * different days depending on where the process runs.
+ */
+const toUTCMidnight = (value) => {
+  if (value === null || value === undefined || value === "") return value;
+
+  if (typeof value === "string") {
+    const parts = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (parts) {
+      const [, year, month, day] = parts;
+      return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+    }
+  }
+
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value; // let the cast error speak
+
+  return new Date(
+    Date.UTC(
+      parsed.getUTCFullYear(),
+      parsed.getUTCMonth(),
+      parsed.getUTCDate()
+    )
+  );
+};
+
 const birthdaySchema = new mongoose.Schema(
   {
     userId: {
@@ -15,17 +68,35 @@ const birthdaySchema = new mongoose.Schema(
     },
     name: {
       type: String,
-      required: true,
+      // Custom message: Mongoose's default is "Path `name` is required.",
+      // which names the schema field in a user-facing response.
+      required: [true, "A name is required."],
       trim: true,
       // A name has to fit in an email subject and a card. Without a ceiling the
       // server accepted a megabyte here, which then went into the reminder
       // email and had the whole message rejected by the mail provider — losing
       // the reminders for every other birthday batched into it.
       maxlength: [80, "That name is too long (80 characters maximum)."],
+      validate: {
+        validator: hasNoControlCharacters,
+        message: "That name contains characters we can't use.",
+      },
     },
     birthdate: {
       type: Date,
-      required: true,
+      required: [true, "A birth date is required."],
+      /**
+       * Pinned to UTC midnight, always.
+       *
+       * Every reminder calculation reads `getUTCMonth()` / `getUTCDate()`, and
+       * the frontend documents the same invariant — but nothing enforced it.
+       * `"1990-7-15"` (unpadded, which `Date` parses in the *server's* local
+       * zone) was stored on an IST host as `1990-07-14T18:30:00.000Z`: the
+       * wrong calendar day, so the reminder fired a day early and the list
+       * showed the wrong date. The identical request on a UTC host stored it
+       * correctly, which is why this hid for so long.
+       */
+      set: toUTCMidnight,
       validate: [
         {
           validator: (value) => value <= new Date(),
@@ -42,6 +113,13 @@ const birthdaySchema = new mongoose.Schema(
     },
     relation: {
       type: String,
+      // Explicitly rejected: Mongoose skips enum validation for null on a
+      // non-required path, so `PUT {"relation": null}` answered 200 and wiped
+      // a stored value to something the UI cannot render or filter.
+      validate: {
+        validator: (value) => value !== null,
+        message: "Pick one of the listed relationships.",
+      },
       enum: {
         values: ["Friend", "Family", "Colleague", "Relative", "Partner", "Other"],
         // Mongoose's default message quotes the rejected value and names the

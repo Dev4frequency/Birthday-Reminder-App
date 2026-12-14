@@ -3,6 +3,15 @@ import Birthday from "../models/Birthday.js";
 import cloudinary, { isCloudinaryConfigured } from "../utils/cloudinary.js";
 import { isValidId, respondToError } from "../utils/httpErrors.js";
 
+/** So a name containing regex metacharacters matches itself, not a pattern. */
+const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Same rule the schema applies, so the lookup and the stored value agree. */
+const toUTCMidnight = (date) =>
+  new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  );
+
 /**
  * Is this the same person, already saved?
  *
@@ -13,15 +22,27 @@ import { isValidId, respondToError } from "../utils/httpErrors.js";
  * duplicate row, which the user can delete.
  */
 const findDuplicate = async (userId, name, birthdate, excludeId) => {
-  if (!name || !birthdate) return null;
+  // Anything that isn't a plain string can't be a name we stored, and must not
+  // crash on the way to finding that out: `String({toString:"x"})` throws
+  // "Cannot convert object to primitive value", which turned a malformed
+  // request body into a 500.
+  if (typeof name !== "string" || !name.trim() || !birthdate) return null;
 
-  const parsed = new Date(birthdate);
+  const parsed = birthdate instanceof Date ? birthdate : new Date(birthdate);
   if (Number.isNaN(parsed.getTime())) return null;
+
+  // Matched case-insensitively and with internal whitespace collapsed, because
+  // "mum", "MUM" and "Mum  Smith" are the same person to the user — and two
+  // rows for one person means their name appears twice in the reminder email.
+  const pattern = new RegExp(
+    `^${escapeRegExp(name.trim().replace(/\s+/g, " "))}$`.replace(/ /g, "\\s+"),
+    "i"
+  );
 
   return Birthday.findOne({
     userId,
-    name: String(name).trim(),
-    birthdate: parsed,
+    name: pattern,
+    birthdate: toUTCMidnight(parsed),
     ...(excludeId ? { _id: { $ne: excludeId } } : {}),
   }).lean();
 };
@@ -90,15 +111,13 @@ export const addBirthday = async (req, res) => {
         .json({ message: "Name and birthdate are required" });
     }
 
-    const duplicate = await findDuplicate(req.user.id, name, birthdate);
-    if (duplicate) {
-      return res.status(409).json({
-        message: `${duplicate.name} is already saved with that birth date.`,
-      });
-    }
-
-    // Validate before uploading: a rejected birthday that already pushed its
-    // photo to Cloudinary leaves an orphan image nothing will ever delete.
+    // Validate first, then look for a duplicate, then upload.
+    //
+    // The duplicate lookup builds a regular expression from the name and hands
+    // it to MongoDB, so an unvalidated name took the driver with it: a NUL byte
+    // made BSON refuse to serialise the query, and what should have been a 400
+    // surfaced as a 500 from inside the driver. Validating first also means a
+    // rejected birthday never pushes a photo to Cloudinary and orphans it.
     const draft = new Birthday({
       userId: req.user.id,
       name,
@@ -113,6 +132,19 @@ export const addBirthday = async (req, res) => {
           : notifyBeforeDays,
     });
     await draft.validate();
+
+    // Uses the validated, trimmed, UTC-normalised values rather than the raw
+    // body, so the lookup and the stored document agree on what they compare.
+    const duplicate = await findDuplicate(
+      req.user.id,
+      draft.name,
+      draft.birthdate
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        message: `${duplicate.name} is already saved with that birth date.`,
+      });
+    }
 
     const photo = await tryUploadPhoto(req.file);
     draft.imageUrl = photo.imageUrl ?? null;
@@ -171,7 +203,8 @@ export const updateBirthday = async (req, res) => {
     // told their change had saved when nothing had happened.
     if (name !== undefined) birthday.name = name;
     if (birthdate !== undefined) birthday.birthdate = birthdate;
-    if (relation !== undefined) birthday.relation = relation;
+    if (relation !== undefined && relation !== null)
+      birthday.relation = relation;
     if (note !== undefined) birthday.note = note;
     if (notifyBeforeDays !== undefined && notifyBeforeDays !== "")
       birthday.notifyBeforeDays = notifyBeforeDays;
