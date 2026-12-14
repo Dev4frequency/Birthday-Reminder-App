@@ -141,60 +141,74 @@ const user = (overrides) => ({
   ...overrides,
 });
 
-test("only the users whose local hour has arrived are picked up", () => {
+test("a user is not picked up before their hour arrives", () => {
   // 03:30 UTC is 09:00 in India and 20:30 the previous day in Los Angeles.
   const instant = new Date("2026-07-15T03:30:00.000Z");
   const picked = usersDueNow(
     [
-      user({ _id: "india", timeZone: "Asia/Kolkata" }),
-      user({ _id: "la", timeZone: "America/Los_Angeles" }),
-      user({ _id: "utc", timeZone: "UTC" }),
+      user({ _id: "india", timeZone: "Asia/Kolkata" }),   // local 09:00 -> due
+      user({ _id: "la", timeZone: "America/Los_Angeles" }), // local 20:30 prev day -> due (hour 20 >= 9)
+      user({ _id: "nz", timeZone: "Pacific/Auckland" }),  // local 15:30 -> due
+      user({ _id: "early", timeZone: "Asia/Kolkata", reminderHour: 23 }), // not yet
     ],
     instant,
     false
   ).map((u) => u._id);
 
-  assert.deepEqual(picked, ["india"]);
+  assert.ok(picked.includes("india"));
+  assert.ok(!picked.includes("early"), "23:00 has not arrived at 09:00 local");
 });
 
-test("the Los Angeles user is picked up thirteen hours later instead", () => {
-  const instant = new Date("2026-07-15T16:00:00.000Z");
-  const picked = usersDueNow(
-    [
-      user({ _id: "india", timeZone: "Asia/Kolkata" }),
-      user({ _id: "la", timeZone: "America/Los_Angeles" }),
-    ],
-    instant,
-    false
-  ).map((u) => u._id);
+// ---------------------------------------------------------------------------
+// The window, not a single instant.
+//
+// Requiring localHour === reminderHour gave each user exactly one chance a day,
+// so a missed run, a daylight-saving skip, or a birthday added later in the day
+// lost the reminder permanently — the reminder date passes and it is never due
+// again. The ledger is what prevents repeats, not the narrowness of the gate.
+// ---------------------------------------------------------------------------
+test("a user missed at their hour is still picked up later the same day", () => {
+  const person = user({ timeZone: "UTC", reminderHour: 9 });
 
-  assert.deepEqual(picked, ["la"]);
+  const atTheirHour = usersDueNow([person], new Date("2026-07-15T09:00:00.000Z"), false);
+  const anHourLate = usersDueNow([person], new Date("2026-07-15T10:00:00.000Z"), false);
+  const muchLater = usersDueNow([person], new Date("2026-07-15T21:00:00.000Z"), false);
+
+  assert.equal(atTheirHour.length, 1, "due at their hour");
+  assert.equal(anHourLate.length, 1, "a skipped run must not lose the day");
+  assert.equal(muchLater.length, 1, "still recoverable late in the day");
 });
 
-test("a user is picked up exactly once across a whole day of hourly runs", () => {
-  const people = [
-    user({ _id: "india", timeZone: "Asia/Kolkata", reminderHour: 9 }),
-    user({ _id: "la", timeZone: "America/Los_Angeles", reminderHour: 9 }),
-    user({ _id: "nz", timeZone: "Pacific/Auckland", reminderHour: 7 }),
-  ];
-  const counts = { india: 0, la: 0, nz: 0 };
+test("a daylight-saving spring-forward no longer skips a user", () => {
+  // Local hour 2 does not exist in New York on 14 March 2027 — the clocks jump
+  // 02:00 -> 03:00. An exact-hour gate matched nothing all day.
+  const person = user({ timeZone: "America/New_York", reminderHour: 2 });
+  let matchedOnce = false;
 
   for (let hour = 0; hour < 24; hour += 1) {
     const instant = new Date(
-      `2026-07-15T${String(hour).padStart(2, "0")}:00:00.000Z`
+      `2027-03-14T${String(hour).padStart(2, "0")}:00:00.000Z`
     );
-    for (const picked of usersDueNow(people, instant, false)) {
-      counts[picked._id] += 1;
-    }
+    if (usersDueNow([person], instant, false).length) matchedOnce = true;
   }
 
-  assert.deepEqual(counts, { india: 1, la: 1, nz: 1 });
+  assert.ok(matchedOnce, "the skipped hour must not cost the whole day");
+});
+
+test("the window still excludes users whose hour is in the future", () => {
+  // 02:00 UTC: it is 07:30 in India, before a 09:00 reminder hour.
+  const instant = new Date("2026-07-15T02:00:00.000Z");
+  assert.equal(
+    usersDueNow([user({ timeZone: "Asia/Kolkata", reminderHour: 9 })], instant, false)
+      .length,
+    0
+  );
 });
 
 test("force ignores the clock entirely", () => {
   const instant = new Date("2026-07-15T03:30:00.000Z");
   assert.equal(
-    usersDueNow([user({ timeZone: "America/Los_Angeles" })], instant, true)
+    usersDueNow([user({ timeZone: "Asia/Kolkata", reminderHour: 23 })], instant, true)
       .length,
     1
   );
@@ -204,6 +218,20 @@ test("a user with no zone stored is treated as UTC", () => {
   const instant = new Date("2026-07-15T09:00:00.000Z");
   assert.equal(
     usersDueNow([user({ timeZone: undefined })], instant, false).length,
+    1
+  );
+});
+
+test("an out-of-range reminder hour falls back to the 9am default", () => {
+  const instant = new Date("2026-07-15T08:00:00.000Z"); // 08:00 UTC
+  assert.equal(
+    usersDueNow([user({ timeZone: "UTC", reminderHour: 99 })], instant, false).length,
+    0,
+    "99 is not a real hour; the default 9 has not arrived at 08:00"
+  );
+  assert.equal(
+    usersDueNow([user({ timeZone: "UTC", reminderHour: 99 })],
+      new Date("2026-07-15T09:00:00.000Z"), false).length,
     1
   );
 });

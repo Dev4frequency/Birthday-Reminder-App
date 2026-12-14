@@ -1,4 +1,5 @@
 // jobs/cronJob.js
+import { randomBytes } from "node:crypto";
 import dotenv from "dotenv";
 import Birthday from "../models/Birthday.js";
 import User from "../models/User.js";
@@ -10,12 +11,30 @@ import {
 } from "../utils/mailer.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 import {
-  isReminderHourNow,
+  normaliseReminderHour,
   startOfZonedDayUTC,
   zonedDateAndHour,
 } from "../utils/timezone.js";
 
 dotenv.config();
+
+/**
+ * How many users to email at once. SMTP round trips dominate the run — about
+ * 2.5 seconds each — so sending strictly in sequence put six emails past a
+ * serverless function's lifetime. Kept small because a shared mailbox will
+ * throttle or disconnect if pushed harder.
+ */
+const SEND_CONCURRENCY = Number(process.env.REMINDER_CONCURRENCY) || 5;
+
+/**
+ * Stop starting new sends after this long and leave the rest for the next run.
+ *
+ * A run that is killed by the platform mid-loop is the dangerous case: the
+ * birthdays it had already claimed stay marked as notified, and no email ever
+ * arrives. Finishing early and on purpose is always better, and safe now that
+ * the hour gate is a window rather than a single instant.
+ */
+const JOB_TIME_BUDGET_MS = Number(process.env.REMINDER_BUDGET_MS) || 45_000;
 
 /** `yyyy-mm-dd`, used to record which day a birthday was last announced. */
 const dateKey = (date) => date.toISOString().slice(0, 10);
@@ -88,17 +107,31 @@ export const dueBirthdaysFor = (birthdays, todayUTC, todayKey, force) =>
     }));
 
 /**
- * The users for whom it is currently their chosen reminder hour, in their own
- * zone. The job runs every hour and each user matches exactly one of those runs
- * per day, which is what makes a single worldwide schedule correct.
+ * The users whose local day has reached their reminder hour and who may still
+ * be owed an email today.
  *
- * `force` bypasses the clock entirely, for manual triggers and testing.
+ * This is a **window**, not an exact match. Requiring `localHour === reminderHour`
+ * meant each user had exactly one chance per day, and anything that took that
+ * one chance away lost the reminder permanently — the reminder day passes and
+ * the next run no longer considers it due. Three ordinary events did that:
+ *
+ *   - a missed run. A deploy, a cold start, or two minutes of downtime at the
+ *     top of the hour. Vercel Cron does not backfill a skipped invocation.
+ *   - daylight saving. On a spring-forward day the skipped local hour never
+ *     happens at all: 2am does not exist in New York on 14 March 2027, nor 1am
+ *     in London on 28 March. A user set to that hour simply never matched.
+ *   - a birthday added, or a timezone changed, after the hour had passed.
+ *
+ * With `>=`, a user missed at 09:00 is picked up at 10:00 instead. Nothing is
+ * sent twice, because every birthday carries its own `lastNotifiedOn` ledger
+ * and a second run finds nothing left to claim.
  */
 export const usersDueNow = (users, instant, force) =>
-  users.filter(
-    (user) =>
-      force || isReminderHourNow(instant, user.timeZone, user.reminderHour)
-  );
+  users.filter((user) => {
+    if (force) return true;
+    const { hour } = zonedDateAndHour(instant, user.timeZone);
+    return hour >= normaliseReminderHour(user.reminderHour);
+  });
 
 const describeLeadTime = (daysBefore) => {
   if (daysBefore <= 0) return "is <strong>today</strong>!";
@@ -106,8 +139,24 @@ const describeLeadTime = (daysBefore) => {
   return `is in <strong>${daysBefore} days</strong>!`;
 };
 
+/**
+ * Null when we have no token to put in it.
+ *
+ * `unsubscribeToken` has a function default, and Mongoose applies defaults on
+ * document creation — but this job reads users with `.lean()`, which skips
+ * hydration entirely. Every account created before the field existed therefore
+ * yielded `undefined`, and the footer link and `List-Unsubscribe` header both
+ * went out pointing at `/api/users/unsubscribe/undefined`. Clicking it matched
+ * nothing and returned the "that link didn't work" page, so the opt-out was
+ * dead for precisely the long-standing users most likely to want it.
+ *
+ * `backfillUnsubscribeTokens` below repairs those rows; this guard means that
+ * even if one slips through, we omit the link rather than mail a broken one.
+ */
 const unsubscribeUrl = (user) =>
-  `${apiBaseUrl()}/api/users/unsubscribe/${user.unsubscribeToken}`;
+  user.unsubscribeToken
+    ? `${apiBaseUrl()}/api/users/unsubscribe/${user.unsubscribeToken}`
+    : null;
 
 const buildEmailHtml = (user, reminders) => {
   const reminderListHtml = reminders
@@ -147,9 +196,13 @@ const buildEmailHtml = (user, reminders) => {
                             </div>
                             <div style="background-color: #f4f4f7; padding: 20px; font-size: 12px; color: #888;">
                                 <p style="margin: 0;">You received this email because you use Frequency.</p>
-                                <p style="margin: 5px 0 0 0;">
-                                    <a href="${unsubscribeUrl(user)}" style="color: #888;">Unsubscribe from birthday reminders</a>
-                                </p>
+                                ${
+                                  unsubscribeUrl(user)
+                                    ? `<p style="margin: 5px 0 0 0;"><a href="${unsubscribeUrl(
+                                        user
+                                      )}" style="color: #888;">Unsubscribe from birthday reminders</a></p>`
+                                    : ""
+                                }
                                 <p style="margin: 5px 0 0 0;">&copy; ${new Date().getFullYear()} Frequency. All rights reserved.</p>
                             </div>
                         </div>
@@ -168,6 +221,34 @@ const buildEmailHtml = (user, reminders) => {
  * Pass `{ force: true }` to ignore both the clock and the per-birthday ledger,
  * which is only useful for manual triggers and testing.
  */
+/**
+ * Give every account that predates the field a real unsubscribe token.
+ *
+ * Done here rather than as a one-off script so it heals itself on any
+ * deployment, including ones restored from an older dump. Each row gets its
+ * own random value — a shared one would let any recipient unsubscribe
+ * everybody.
+ */
+const backfillUnsubscribeTokens = async () => {
+  const stale = await User.find(
+    { $or: [{ unsubscribeToken: { $exists: false } }, { unsubscribeToken: null }] },
+    "_id"
+  ).lean();
+
+  if (stale.length === 0) return;
+
+  await User.bulkWrite(
+    stale.map(({ _id }) => ({
+      updateOne: {
+        filter: { _id },
+        update: { $set: { unsubscribeToken: randomBytes(32).toString("hex") } },
+      },
+    }))
+  );
+
+  console.log(`🔑 Issued unsubscribe tokens to ${stale.length} older account(s).`);
+};
+
 export const runBirthdayReminders = async ({ force = false } = {}) => {
   console.log("⏰ Starting birthday reminder job...");
 
@@ -182,11 +263,17 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     sent: 0,
     failed: 0,
     skipped: 0,
+    // Users the time budget pushed to the next run. Reported so a monitor can
+    // tell "nothing was due" apart from "we ran out of time", which look
+    // identical in a sent/failed count alone.
+    deferred: 0,
   };
 
   try {
     await connectDB();
     console.log("🗄️ Database connected for cron job.");
+
+    await backfillUnsubscribeTokens();
 
     const now = new Date();
 
@@ -200,6 +287,12 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     // the bottleneck, store a UTC send-minute alongside the zone and index it.
     // `notificationsEnabled` is part of the query, not a later filter: an
     // unsubscribed account should never even be considered.
+    // `notificationsEnabled` is part of the query, not a later filter: an
+    // unsubscribed account should never even be considered.
+    //
+    // The hour has to be worked out in JS because "has it reached 9am where
+    // they live" depends on the zone's current daylight-saving state, which is
+    // not a value we can index.
     const allUsers = await User.find(
       { notificationsEnabled: { $ne: false } },
       "name email timeZone reminderHour unsubscribeToken"
@@ -208,8 +301,8 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     const candidates = usersDueNow(allUsers, now, force);
 
     if (candidates.length === 0) {
-      console.log("🕘 No users are in their reminder hour right now.");
-      return { ...status, message: "No users in their reminder hour." };
+      console.log("🕘 No users have reached their reminder hour yet.");
+      return { ...status, message: "No users due right now." };
     }
 
     // One query for every candidate's birthdays, rather than one query each.
@@ -225,53 +318,57 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
       byUser.get(key).push(birthday);
     }
 
-    for (const user of candidates) {
+    /** Everything one user needs, or null when they are owed nothing. */
+    const prepare = (user) => {
       // Each user's own midnight. A birthday "today" in Auckland is not the
       // same calendar day as "today" in Los Angeles, and the whole point of
       // this job is to be right about which day it is for the person reading.
       const todayUTC = startOfZonedDayUTC(now, user.timeZone);
       const todayKey = dateKey(todayUTC);
-
       const reminders = dueBirthdaysFor(
         byUser.get(String(user._id)) ?? [],
         todayUTC,
         todayKey,
         force
       );
+      return reminders.length ? { user, todayKey, reminders } : null;
+    };
 
-      if (reminders.length === 0) continue;
-
-      // Claim these birthdays before sending, in one conditional write. Two
-      // overlapping runs — a scheduler retry after a timeout, say — would
-      // otherwise both read "not sent yet" and both email. Whichever run wins
-      // the write sends; the other sees nothing left to claim and stands down.
+    /**
+     * Claim one user's due birthdays, send, and record the result.
+     *
+     * Claiming is per birthday with `findOneAndUpdate`, because that is the
+     * only form that reports *which* documents this run actually won.
+     * `updateMany` returns a count, so the previous code re-read by
+     * `lastNotifiedOn: todayKey` and swept up birthdays a *different*
+     * overlapping run had just claimed — then emailed about them too, and on
+     * failure rolled back a delivery that run had already completed.
+     *
+     * The claim is a short-lived lock written before the send and cleared if
+     * the send fails, so an overlapping run stands down rather than
+     * duplicating, and a transient SMTP error leaves the birthday eligible for
+     * the next hourly run instead of marking it delivered.
+     */
+    const processUser = async ({ user, todayKey, reminders }) => {
       let claimed = reminders;
+
       if (!force) {
-        const ids = reminders.map((r) => r.id);
-        const claim = await Birthday.updateMany(
-          { _id: { $in: ids }, lastNotifiedOn: { $ne: todayKey } },
-          { $set: { lastNotifiedOn: todayKey } }
-        );
-
-        if (claim.modifiedCount === 0) {
-          console.log(`⏭️  ${user.email} already notified today; skipping.`);
-          status.skipped++;
-          continue;
+        const won = [];
+        for (const reminder of reminders) {
+          const document = await Birthday.findOneAndUpdate(
+            { _id: reminder.id, lastNotifiedOn: { $ne: todayKey } },
+            { $set: { lastNotifiedOn: todayKey } },
+            { new: false, projection: { _id: 1 } }
+          );
+          if (document) won.push(reminder);
         }
-
-        // Re-read so the email lists exactly what this run claimed, never a
-        // birthday another run is already emailing about.
-        const mine = await Birthday.find(
-          { _id: { $in: ids }, lastNotifiedOn: todayKey },
-          "_id"
-        ).lean();
-        const mineIds = new Set(mine.map((b) => String(b._id)));
-        claimed = reminders.filter((r) => mineIds.has(String(r.id)));
+        claimed = won;
       }
 
       if (claimed.length === 0) {
+        console.log(`⏭️  ${user._id} already notified today; skipping.`);
         status.skipped++;
-        continue;
+        return;
       }
 
       try {
@@ -282,30 +379,22 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
           // Mail clients surface this as a one-click "Unsubscribe" button next
           // to the sender. Offering it is what keeps people from reaching for
           // "Report spam" instead, which is what actually destroys deliverability.
-          unsubscribeUrl: unsubscribeUrl(user),
+          ...(user.unsubscribeToken
+            ? { unsubscribeUrl: unsubscribeUrl(user) }
+            : {}),
         });
-
-        await User.updateOne(
-          { _id: user._id },
-          { $set: { reminderSentOn: todayKey } }
-        );
-
-        const local = zonedDateAndHour(now, user.timeZone);
-        console.log(
-          `👍 Sent to ${user.email} — ${local.date} ${String(local.hour).padStart(2, "0")}:00 ${user.timeZone || "UTC"}.`
-        );
-        status.sent++;
       } catch (emailError) {
         console.error(
-          `❌ Failed to send email to ${user.email}:`,
+          `❌ Failed to send email to ${user._id}:`,
           emailError.message
         );
 
-        // Release the claim so a later run retries today rather than marking
-        // these as delivered when nothing arrived.
+        // Release only what this run claimed, and only if it still holds it,
+        // so a later run retries today rather than recording a delivery that
+        // never happened.
         if (!force) {
           await Birthday.updateMany(
-            { _id: { $in: claimed.map((r) => r.id) } },
+            { _id: { $in: claimed.map((r) => r.id) }, lastNotifiedOn: todayKey },
             { $set: { lastNotifiedOn: null } }
           ).catch((rollbackError) =>
             console.error(
@@ -316,7 +405,77 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
         }
 
         status.failed++;
+        return;
       }
+
+      // The mail is gone. Nothing after this point may be treated as a send
+      // failure: `reminderSentOn` is informational, and letting a database
+      // hiccup here roll back the claim would re-send an email that already
+      // arrived.
+      try {
+        await User.updateOne(
+          { _id: user._id },
+          { $set: { reminderSentOn: todayKey } }
+        );
+      } catch (bookkeepingError) {
+        console.error(
+          "⚠️ Sent, but could not update reminderSentOn:",
+          bookkeepingError.message
+        );
+      }
+
+      const local = zonedDateAndHour(now, user.timeZone);
+      console.log(
+        `👍 Sent to ${user._id} — ${local.date} ${String(local.hour).padStart(2, "0")}:00 ${user.timeZone || "UTC"}.`
+      );
+      status.sent++;
+    };
+
+    const work = candidates.map(prepare).filter(Boolean);
+
+    if (work.length === 0) {
+      console.log("📭 Nothing due for anyone right now.");
+      return { ...status, message: "No reminders due." };
+    }
+
+    // Sent a few at a time, with a wall-clock budget. One SMTP round trip is
+    // roughly 2.5 seconds, so sending strictly in sequence inside the request
+    // meant six emails took sixteen seconds — past a serverless function's
+    // limit, after which the process is killed mid-loop and every birthday it
+    // had already claimed is marked delivered without an email ever being sent.
+    // Bounded concurrency keeps the provider happy; the budget means the run
+    // ends on its own terms and the rest are picked up by the next one, which
+    // the `>=` window above now guarantees will happen.
+    const deadline = Date.now() + JOB_TIME_BUDGET_MS;
+    let index = 0;
+
+    const worker = async () => {
+      while (index < work.length) {
+        if (Date.now() > deadline) {
+          status.deferred = work.length - index;
+          index = work.length;
+          return;
+        }
+        const item = work[index++];
+        // Isolated per user: one failed claim or send must not abandon
+        // everybody queued behind it.
+        try {
+          await processUser(item);
+        } catch (error) {
+          console.error(`❌ Error processing ${item.user._id}:`, error.message);
+          status.failed++;
+        }
+      }
+    };
+
+    await Promise.all(
+      Array.from({ length: Math.min(SEND_CONCURRENCY, work.length) }, worker)
+    );
+
+    if (status.deferred) {
+      console.log(
+        `⏳ ${status.deferred} user(s) deferred to the next run (time budget reached).`
+      );
     }
   } catch (error) {
     console.error("❌ A critical error occurred in the reminder job:", error);
