@@ -7,7 +7,7 @@ import cors from "cors";
 import helmet from "helmet";
 import cron from "node-cron";
 
-import connectDB from "./config/db.js";
+import connectDB, { closeDatabase, isDatabaseConnected } from "./config/db.js";
 import authRoutes from "./routes/authRoutes.js";
 import birthdayRoutes from "./routes/birthdayRoutes.js";
 import { runBirthdayReminders } from "./jobs/cronJob.js"; // Import the function
@@ -15,12 +15,17 @@ import { runBirthdayReminders } from "./jobs/cronJob.js"; // Import the function
 const PORT = process.env.PORT || 3000;
 // Production origins come from CLIENT_URL (comma-separated for more than one),
 // so deploying to a new domain is a config change, not a code change.
+const IS_PRODUCTION = process.env.NODE_ENV === "production";
+
 const allowedOrigins = [
   ...(process.env.CLIENT_URL || "")
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean),
-  "http://localhost:5173",
+  // Only outside production. Leaving the dev server permanently on a live
+  // allow-list lets any page served from a developer's own machine — or any
+  // other local process listening on 5173 — talk to the production API.
+  ...(IS_PRODUCTION ? [] : ["http://localhost:5173"]),
 ];
 
 const app = express();
@@ -43,14 +48,35 @@ app.use(
   })
 );
 app.use(helmet());
-app.use(express.json());
+app.use(express.json({ limit: "100kb" }));
 
-// This connects to the DB when the server starts
-connectDB();
+// Startup is the one place where giving up is the right answer: with no
+// database the process can serve nothing. Everywhere else connectDB throws and
+// the caller decides.
+connectDB().catch((error) => {
+  console.error("❌ Could not connect to MongoDB at startup:", error.message);
+  process.exit(1);
+});
 
 // --- ROUTES ---
 app.get("/api/ping", (req, res) => {
   res.status(200).send("pong");
+});
+
+/**
+ * Health check that actually checks something.
+ *
+ * `/api/ping` answers "pong" unconditionally, so an uptime monitor pointed at
+ * it reports green while Mongo is unreachable and every real endpoint is
+ * failing.
+ */
+app.get("/api/health", (req, res) => {
+  const databaseUp = isDatabaseConnected();
+  res.status(databaseUp ? 200 : 503).json({
+    status: databaseUp ? "ok" : "degraded",
+    database: databaseUp ? "connected" : "unavailable",
+    uptimeSeconds: Math.round(process.uptime()),
+  });
 });
 
 /**
@@ -125,6 +151,48 @@ app.get("/api/cron/trigger", handleCronTrigger);
 app.use("/api/users", authRoutes);
 app.use("/api/birthdays", birthdayRoutes);
 
+// Unknown path. Without this, Express answers its own HTML page, which a
+// JSON-only client can't parse into an error message.
+app.use((req, res) => {
+  res.status(404).json({ success: false, message: "Endpoint not found." });
+});
+
+/**
+ * The last stop for anything thrown and not caught — a rejected CORS origin,
+ * a malformed body, a bug.
+ *
+ * Express's built-in handler renders an HTML page that includes the **full
+ * stack trace** whenever NODE_ENV is anything other than "production", and
+ * NODE_ENV is an environment variable nobody validates. One misconfigured
+ * deploy was all it took to publish our internals to every visitor.
+ */
+app.use((error, req, res, next) => {
+  if (res.headersSent) return next(error);
+
+  if (error?.message === "Not allowed by CORS") {
+    return res
+      .status(403)
+      .json({ success: false, message: "Origin not allowed." });
+  }
+
+  if (error?.type === "entity.too.large") {
+    return res
+      .status(413)
+      .json({ success: false, message: "That request is too large." });
+  }
+
+  if (error instanceof SyntaxError && "body" in error) {
+    return res
+      .status(400)
+      .json({ success: false, message: "That request body isn't valid JSON." });
+  }
+
+  console.error("Unhandled error:", error);
+  return res
+    .status(500)
+    .json({ success: false, message: "Something went wrong on our side." });
+});
+
 /**
  * On a long-running host (a VPS, Railway, Render, a container) nothing external
  * calls the trigger, so the process schedules itself. On Vercel this stays off
@@ -161,7 +229,44 @@ const startInternalScheduler = () => {
   console.log(`🗓️  Internal reminder schedule active: "${expression}" (UTC).`);
 };
 
-app.listen(PORT, () => {
+const server = app.listen(PORT, () => {
   console.log(`Server is running on ${PORT}`);
   startInternalScheduler();
+});
+
+/**
+ * Stop taking new requests, let the ones in flight finish, then close the
+ * database. Only SIGINT used to be handled — and as an import side effect of
+ * db.js, which was a surprising place for it. Docker, Railway, Render and
+ * Kubernetes all send **SIGTERM**, which had no handler at all, so deploys cut
+ * live requests off mid-flight.
+ */
+const shutdown = (signal) => {
+  console.log(`${signal} received — shutting down.`);
+
+  const forced = setTimeout(() => {
+    console.error("Shutdown took too long; exiting anyway.");
+    process.exit(1);
+  }, 10_000);
+  forced.unref();
+
+  server.close(async () => {
+    try {
+      await closeDatabase();
+      console.log("Closed the database connection.");
+    } catch (error) {
+      console.error("Error closing the database:", error.message);
+    }
+    process.exit(0);
+  });
+};
+
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => shutdown(signal));
+}
+
+// A rejected promise nobody handled would otherwise terminate the process on
+// newer Node versions with no explanation in the logs.
+process.on("unhandledRejection", (reason) => {
+  console.error("Unhandled promise rejection:", reason);
 });

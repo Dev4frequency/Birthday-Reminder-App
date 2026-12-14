@@ -4,6 +4,7 @@ import Birthday from "../models/Birthday.js";
 import User from "../models/User.js";
 import connectDB from "../config/db.js";
 import { isEmailConfigured, sendMail } from "../utils/mailer.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 import {
   isReminderHourNow,
   startOfZonedDayUTC,
@@ -107,9 +108,9 @@ const buildEmailHtml = (user, reminders) => {
       (r) =>
         `<div style="background-color: #ffffff; border-left: 4px solid #e91e63; padding: 15px; margin-bottom: 10px; border-radius: 4px;">
                         <p style="margin: 0; font-size: 16px; color: #333;">
-                            <strong>${
+                            <strong>${escapeHtml(
                               r.name
-                            }</strong>'s birthday ${describeLeadTime(
+                            )}</strong>'s birthday ${describeLeadTime(
           r.daysBefore
         )}
                         </p>
@@ -124,9 +125,9 @@ const buildEmailHtml = (user, reminders) => {
                                 <h1 style="margin: 0; font-size: 24px;">Frequency</h1>
                             </div>
                             <div style="padding: 30px; text-align: left;">
-                                <h2 style="font-size: 20px; color: #333;">Hey ${
+                                <h2 style="font-size: 20px; color: #333;">Hey ${escapeHtml(
                                   user.name || "there"
-                                },</h2>
+                                )},</h2>
                                 <p style="font-size: 16px; color: #555; line-height: 1.5;">
                                     Here are your friendly birthday reminders for today:
                                 </p>

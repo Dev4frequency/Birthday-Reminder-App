@@ -134,7 +134,19 @@ Accounts use **email and password**. Passwords are hashed with bcrypt (10 rounds
 
 Google sign-in is optional. When `GOOGLE_CLIENT_ID` / `VITE_GOOGLE_CLIENT_ID` are not set, the Google button is hidden rather than shown in a broken state. Signing in with Google using an email that already has a password account links the two instead of creating a duplicate.
 
-Signup, login and Google sign-in are rate limited to 20 attempts per IP per 15 minutes.
+Login and Google sign-in are rate limited to 20 attempts per IP per 15 minutes, counting only failures. Sign-up has its own, tighter limit of 10 per IP per hour that counts successes too — there, creating accounts *is* the abuse. Birthday writes are capped at 100 per 15 minutes.
+
+Google sign-in requires `email_verified` on the token. Without that check, linking a Google identity to an existing account by matching email alone is an account-takeover path.
+
+## 🩺 Health
+
+`GET /api/health` reports whether the database is actually reachable and answers `503` when it isn't — point uptime monitoring at this rather than `/api/ping`, which always answers.
+
+```json
+{ "status": "ok", "database": "connected", "uptimeSeconds": 1042 }
+```
+
+Photo uploads are capped at 5 MB and limited to JPEG, PNG, WebP and GIF; request bodies are capped at 100 kB. Unknown routes and unhandled errors return JSON, never an HTML stack trace.
 
 ## 📬 Email Reminders
 

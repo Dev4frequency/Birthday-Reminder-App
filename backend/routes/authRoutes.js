@@ -42,7 +42,28 @@ const forgotPasswordLimiter = rateLimit({
   },
 });
 
-router.post("/signup", authLimiter, signup);
+/**
+ * Sign-up needs its own, far tighter limit.
+ *
+ * `authLimiter` sets `skipSuccessfulRequests`, which is right for sign-in —
+ * don't punish someone who got their password right — and exactly wrong here,
+ * where **success is the abuse**. Every successful signup was skipped, so the
+ * 20-per-15-minutes ceiling never applied and a loop could create unlimited
+ * accounts from one IP, each costing a bcrypt hash and an upload entitlement.
+ */
+const signupLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  limit: 10,
+  skipSuccessfulRequests: false,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many accounts created from here. Please try again later.",
+  },
+});
+
+router.post("/signup", signupLimiter, signup);
 router.post("/login", authLimiter, login);
 router.post("/google-login", authLimiter, googleLogin);
 router.post("/forgot-password", forgotPasswordLimiter, forgotPassword);

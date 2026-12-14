@@ -8,6 +8,7 @@ import {
 } from "../utils/mailer.js";
 
 import { isValidTimeZone, normaliseTimeZone } from "../utils/timezone.js";
+import { escapeHtml } from "../utils/escapeHtml.js";
 
 import { OAuth2Client } from "google-auth-library";
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
@@ -244,12 +245,27 @@ export const googleLogin = async (req, res) => {
     });
 
     const payload = ticket.getPayload();
-    const { email, name, sub } = payload || {};
+    const { email, name, sub, email_verified: emailVerified } = payload || {};
 
     if (!email || !sub) {
       return res
         .status(400)
         .json({ success: false, message: "Incomplete Google credentials" });
+    }
+
+    /**
+     * Below, an existing password account is linked to this Google identity on
+     * a matching email alone. Without this check that is an account takeover:
+     * anyone running a Google Workspace domain can mint a genuinely
+     * Google-signed token whose `email` claim is an address they do not own,
+     * with `email_verified` false. Google's integration guidance says to
+     * reject those, and this is exactly why.
+     */
+    if (emailVerified !== true) {
+      return res.status(403).json({
+        success: false,
+        message: "That Google account's email address isn't verified.",
+      });
     }
 
     let user = await UserModel.findOne({ email: normaliseEmail(email) });
@@ -295,7 +311,9 @@ const resetEmailHtml = (name, link) => `
         <h1 style="margin: 0; font-size: 24px;">Frequency</h1>
       </div>
       <div style="padding: 30px;">
-        <h2 style="font-size: 20px; color: #333;">Hey ${name || "there"},</h2>
+        <h2 style="font-size: 20px; color: #333;">Hey ${escapeHtml(
+          name || "there"
+        )},</h2>
         <p style="font-size: 16px; color: #555; line-height: 1.5;">
           We received a request to reset your Frequency password. Click the
           button below to choose a new one. This link expires in one hour.
