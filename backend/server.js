@@ -137,8 +137,10 @@ app.use("/api/birthdays", birthdayRoutes);
 const startInternalScheduler = () => {
   if (process.env.ENABLE_INTERNAL_CRON !== "true") return;
 
-  // Default 02:00 UTC daily. REMINDER_CRON overrides it.
-  const expression = process.env.REMINDER_CRON || "0 2 * * *";
+  // Hourly by default: the job sends to each user in their own morning, so it
+  // has to wake up every hour and ask who has just reached theirs. A daily run
+  // can only ever be correct for one timezone. REMINDER_CRON overrides it.
+  const expression = process.env.REMINDER_CRON || "0 * * * *";
   if (!cron.validate(expression)) {
     console.error(`❌ REMINDER_CRON "${expression}" is not a valid schedule.`);
     return;

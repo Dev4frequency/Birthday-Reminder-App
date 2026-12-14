@@ -16,6 +16,7 @@ import { useAuth } from "../context/useAuth.js";
 import { Link, useNavigate } from "react-router-dom";
 import API from "../services/api";
 import Loading from "../components/Loading";
+import { browserTimeZone } from "../utils/timezone.js";
 
 const LoginPage = () => {
   const navigate = useNavigate();
@@ -49,6 +50,7 @@ const LoginPage = () => {
       const res = await API.post("/users/login", {
         email: formData.email,
         password: formData.password,
+        timeZone: browserTimeZone(),
       });
       await completeLogin(res.data.token);
     } catch (err) {
@@ -67,6 +69,7 @@ const LoginPage = () => {
       setGoogleLoading(true);
       const res = await API.post("/users/google-login", {
         credential: response.credential,
+        timeZone: browserTimeZone(),
       });
       await completeLogin(res.data.token);
     } catch (err) {

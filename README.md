@@ -84,7 +84,7 @@ CRON_SECRET=replace_with_a_long_random_string
 # where the platform's own cron calls the endpoint instead. See
 # "Email Reminders" below.
 ENABLE_INTERNAL_CRON=false
-REMINDER_CRON=0 2 * * *
+REMINDER_CRON=0 * * * *
 
 # Reminder emails. EMAIL_PASS must be a Google App Password (16 characters),
 # not your account password — Gmail rejects account passwords over SMTP.
@@ -138,19 +138,27 @@ Signup, login and Google sign-in are rate limited to 20 attempts per IP per 15 m
 
 ## 📬 Email Reminders
 
-The reminder job groups each user's due birthdays into a single email and sends it `notifyBeforeDays` days ahead (set per birthday, default 1). All date maths is done in UTC, and a 29 February birthday is reminded on 1 March in common years.
+The reminder job groups each user's due birthdays into a single email and sends it `notifyBeforeDays` days ahead (set per birthday, default 1). A 29 February birthday is reminded on 1 March in common years.
+
+### Timing
+
+Reminders are sent **in each user's own morning**, not at one hour for the whole world.
+
+Every account stores an IANA `timeZone` (captured from the browser on sign-up and sign-in) and a `reminderHour`, which defaults to 9am local. The job runs every hour and emails only the users whose local clock has just reached their hour — so each account matches exactly one run per day. "Today" is then that user's local calendar date, which is why a reminder can be for 13 December in Los Angeles while it is already the 14th in Auckland.
+
+A single daily run cannot be correct for more than one zone: 06:00 UTC reaches Los Angeles at 22:00 the *previous* day, and moving it to 20:00 UTC to fix that reaches Auckland the day *after* the birthday.
 
 ### Scheduling
 
 The job needs something to call it — pick whichever matches your host.
 
-**On Vercel** the schedule ships in `backend/vercel.json` and runs daily at 02:00 UTC. Set `CRON_SECRET` as a project environment variable; Vercel sends it automatically as `Authorization: Bearer`.
+**On Vercel** the schedule ships in `backend/vercel.json` and runs hourly. Set `CRON_SECRET` as a project environment variable; Vercel sends it automatically as `Authorization: Bearer`.
 
 **On a long-running host** (VPS, Railway, Render, Docker) the process can schedule itself:
 
 ```bash
 ENABLE_INTERNAL_CRON=true      # off by default
-REMINDER_CRON="0 2 * * *"      # optional, this is the default (UTC)
+REMINDER_CRON="0 * * * *"      # optional, this is the default (hourly)
 ```
 
 **Any external scheduler** (cron-job.org, GitHub Actions) can call the endpoint directly. Both `GET` and `POST` work, and the secret may be sent either way:
@@ -177,7 +185,7 @@ cd backend
 npm test
 ```
 
-Covers the reminder date logic — year boundaries, leap years, lead times and bad input — using Node's built-in test runner, so there is nothing extra to install.
+Covers the reminder date logic (year boundaries, leap years, lead times, bad input), the per-birthday delivery ledger, and timezone handling — using Node's built-in test runner, so there is nothing extra to install.
 
 ## 📜 License
 

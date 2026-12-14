@@ -4,19 +4,15 @@ import Birthday from "../models/Birthday.js";
 import User from "../models/User.js";
 import connectDB from "../config/db.js";
 import { isEmailConfigured, sendMail } from "../utils/mailer.js";
+import {
+  isReminderHourNow,
+  startOfZonedDayUTC,
+  zonedDateAndHour,
+} from "../utils/timezone.js";
 
 dotenv.config();
 
-/** Today at midnight UTC. Birthdates are stored as UTC midnight, so every
- *  comparison in this job stays in UTC and ignores the server's timezone. */
-const startOfTodayUTC = () => {
-  const now = new Date();
-  return new Date(
-    Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())
-  );
-};
-
-/** `yyyy-mm-dd`, used to record which day a user was last emailed. */
+/** `yyyy-mm-dd`, used to record which day a birthday was last announced. */
 const dateKey = (date) => date.toISOString().slice(0, 10);
 
 /**
@@ -65,35 +61,39 @@ export const isReminderDueToday = (birthday, todayUTC) => {
 };
 
 /**
- * Collects today's due birthdays into one entry per user, so each user gets a
- * single email covering all of them.
+ * Which of one user's birthdays should be announced on their `todayUTC`.
  *
- * Skips any birthday already announced today. That check used to live on the
+ * "Today" is now a per-user value — midnight in *their* zone — so this works on
+ * one user's birthdays at a time rather than the whole collection at once.
+ *
+ * Birthdays already announced today are skipped. That check used to live on the
  * user as one `reminderSentOn` flag, which meant the first reminder of the day
  * marked the whole user as done: if a friend and your mother shared a reminder
  * day, you heard about one of them and never about the other, because by the
  * next run that reminder date had passed. The ledger is per birthday now.
  */
-export const groupDueBirthdays = (birthdays, todayUTC, todayKey, force) => {
-  const dueByUser = new Map();
-
-  for (const birthday of birthdays) {
-    if (!isReminderDueToday(birthday, todayUTC)) continue;
-    if (!force && birthday.lastNotifiedOn === todayKey) continue;
-
-    const key = String(birthday.userId);
-    if (!dueByUser.has(key)) {
-      dueByUser.set(key, { userId: birthday.userId, reminders: [] });
-    }
-    dueByUser.get(key).reminders.push({
+export const dueBirthdaysFor = (birthdays, todayUTC, todayKey, force) =>
+  birthdays
+    .filter((birthday) => isReminderDueToday(birthday, todayUTC))
+    .filter((birthday) => force || birthday.lastNotifiedOn !== todayKey)
+    .map((birthday) => ({
       id: birthday._id,
       name: birthday.name,
       daysBefore: birthday.notifyBeforeDays ?? 1,
-    });
-  }
+    }));
 
-  return dueByUser;
-};
+/**
+ * The users for whom it is currently their chosen reminder hour, in their own
+ * zone. The job runs every hour and each user matches exactly one of those runs
+ * per day, which is what makes a single worldwide schedule correct.
+ *
+ * `force` bypasses the clock entirely, for manual triggers and testing.
+ */
+export const usersDueNow = (users, instant, force) =>
+  users.filter(
+    (user) =>
+      force || isReminderHourNow(instant, user.timeZone, user.reminderHour)
+  );
 
 const describeLeadTime = (daysBefore) => {
   if (daysBefore <= 0) return "is <strong>today</strong>!";
@@ -146,10 +146,16 @@ const buildEmailHtml = (user, reminders) => {
 };
 
 /**
- * Emails every user who has a birthday reminder due today — one email per user
- * covering all of their due birthdays.
+ * Emails every user whose local clock has just reached their reminder hour and
+ * who has a birthday due on their local today — one email per user covering
+ * all of their due birthdays.
  *
- * Pass `{ force: true }` to re-send even to users already emailed today.
+ * Intended to run **hourly**. Each user matches exactly one run per day, the
+ * one where it is their own morning; a daily run cannot be right for more than
+ * a single zone.
+ *
+ * Pass `{ force: true }` to ignore both the clock and the per-birthday ledger,
+ * which is only useful for manual triggers and testing.
  */
 export const runBirthdayReminders = async ({ force = false } = {}) => {
   console.log("⏰ Starting birthday reminder job...");
@@ -171,39 +177,64 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     await connectDB();
     console.log("🗄️ Database connected for cron job.");
 
-    const todayUTC = startOfTodayUTC();
-    const todayKey = dateKey(todayUTC);
+    const now = new Date();
 
-    // One query for all birthdays, then group the due ones by user. The old
-    // version loaded every user and ran a separate Birthday query per user —
-    // fine for ten users, N+1 round trips for a thousand.
-    const birthdays = await Birthday.find(
+    // Users first, not birthdays. Only the users whose local clock has just
+    // reached their reminder hour can possibly need an email this run, and
+    // that is a small slice of the table — roughly a twenty-fourth of it.
+    //
+    // The hour has to be worked out in JS because "is it 9am where they live"
+    // depends on the zone's current daylight-saving state, which isn't a value
+    // we can index. The projection keeps the scan cheap; if this ever becomes
+    // the bottleneck, store a UTC send-minute alongside the zone and index it.
+    const allUsers = await User.find(
       {},
+      "name email timeZone reminderHour"
+    ).lean();
+
+    const candidates = usersDueNow(allUsers, now, force);
+
+    if (candidates.length === 0) {
+      console.log("🕘 No users are in their reminder hour right now.");
+      return { ...status, message: "No users in their reminder hour." };
+    }
+
+    // One query for every candidate's birthdays, rather than one query each.
+    const birthdays = await Birthday.find(
+      { userId: { $in: candidates.map((user) => user._id) } },
       "userId name birthdate notifyBeforeDays lastNotifiedOn"
     ).lean();
 
-    const dueByUser = groupDueBirthdays(birthdays, todayUTC, todayKey, force);
-
-    if (dueByUser.size === 0) {
-      console.log("📭 No reminders due today.");
-      return { ...status, message: "No reminders due today." };
+    const byUser = new Map();
+    for (const birthday of birthdays) {
+      const key = String(birthday.userId);
+      if (!byUser.has(key)) byUser.set(key, []);
+      byUser.get(key).push(birthday);
     }
 
-    // A second query, for only the users who actually need an email.
-    const userIds = [...dueByUser.values()].map((entry) => entry.userId);
-    const users = await User.find({ _id: { $in: userIds } }, "name email").lean();
+    for (const user of candidates) {
+      // Each user's own midnight. A birthday "today" in Auckland is not the
+      // same calendar day as "today" in Los Angeles, and the whole point of
+      // this job is to be right about which day it is for the person reading.
+      const todayUTC = startOfZonedDayUTC(now, user.timeZone);
+      const todayKey = dateKey(todayUTC);
 
-    for (const user of users) {
-      const entry = dueByUser.get(String(user._id));
-      if (!entry) continue;
+      const reminders = dueBirthdaysFor(
+        byUser.get(String(user._id)) ?? [],
+        todayUTC,
+        todayKey,
+        force
+      );
+
+      if (reminders.length === 0) continue;
 
       // Claim these birthdays before sending, in one conditional write. Two
       // overlapping runs — a scheduler retry after a timeout, say — would
       // otherwise both read "not sent yet" and both email. Whichever run wins
       // the write sends; the other sees nothing left to claim and stands down.
-      let claimed = entry.reminders;
+      let claimed = reminders;
       if (!force) {
-        const ids = entry.reminders.map((r) => r.id);
+        const ids = reminders.map((r) => r.id);
         const claim = await Birthday.updateMany(
           { _id: { $in: ids }, lastNotifiedOn: { $ne: todayKey } },
           { $set: { lastNotifiedOn: todayKey } }
@@ -222,7 +253,7 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
           "_id"
         ).lean();
         const mineIds = new Set(mine.map((b) => String(b._id)));
-        claimed = entry.reminders.filter((r) => mineIds.has(String(r.id)));
+        claimed = reminders.filter((r) => mineIds.has(String(r.id)));
       }
 
       if (claimed.length === 0) {
@@ -242,7 +273,10 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
           { $set: { reminderSentOn: todayKey } }
         );
 
-        console.log(`👍 Email sent successfully to ${user.email}.`);
+        const local = zonedDateAndHour(now, user.timeZone);
+        console.log(
+          `👍 Sent to ${user.email} — ${local.date} ${String(local.hour).padStart(2, "0")}:00 ${user.timeZone || "UTC"}.`
+        );
         status.sent++;
       } catch (emailError) {
         console.error(

@@ -1,6 +1,12 @@
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 
+import {
+  DEFAULT_REMINDER_HOUR,
+  DEFAULT_TIME_ZONE,
+  isValidTimeZone,
+} from "../utils/timezone.js";
+
 const SALT_ROUNDS = 10;
 
 const userSchema = new mongoose.Schema(
@@ -35,11 +41,38 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
     },
-    // `yyyy-mm-dd` of the last reminder email, so re-running the reminder job
-    // on the same day doesn't email the user twice.
+    // `yyyy-mm-dd` of the last reminder email. Informational only — the job
+    // dedupes on each Birthday's own `lastNotifiedOn`, because one flag per
+    // user meant the first reminder of a day suppressed all the others.
     reminderSentOn: {
       type: String,
       default: null,
+    },
+    /**
+     * Where the user is, as an IANA zone such as "Asia/Kolkata".
+     *
+     * Reminders are useless at the wrong time of day, and "the wrong time of
+     * day" is different for every user. Captured from the browser on sign-up
+     * and sign-in; UTC only if we genuinely don't know.
+     */
+    timeZone: {
+      type: String,
+      default: DEFAULT_TIME_ZONE,
+      validate: {
+        validator: isValidTimeZone,
+        message: (props) => `"${props.value}" is not a known time zone.`,
+      },
+    },
+    // Local hour (0-23) at which this user wants their reminders.
+    reminderHour: {
+      type: Number,
+      default: DEFAULT_REMINDER_HOUR,
+      min: 0,
+      max: 23,
+      validate: {
+        validator: Number.isInteger,
+        message: "Reminder hour must be a whole number between 0 and 23.",
+      },
     },
     // When the password last changed. Tokens issued before this moment are
     // refused, so resetting a password signs out every other device.

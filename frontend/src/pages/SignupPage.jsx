@@ -15,6 +15,7 @@ import { isGoogleAuthEnabled } from "../config/auth";
 import { useAuth } from "../context/useAuth.js";
 import API from "../services/api";
 import Loading from "../components/Loading";
+import { browserTimeZone } from "../utils/timezone.js";
 import { Link, useNavigate } from "react-router-dom";
 
 const MIN_PASSWORD_LENGTH = 8;
@@ -71,6 +72,7 @@ const SignupPage = () => {
         dob: formData.dob,
         email: formData.email,
         password: formData.password,
+        timeZone: browserTimeZone(),
       });
       await completeLogin(res.data.token);
     } catch (err) {
@@ -89,6 +91,7 @@ const SignupPage = () => {
       setGoogleLoading(true);
       const res = await API.post("/users/google-login", {
         credential: response.credential,
+        timeZone: browserTimeZone(),
       });
       await completeLogin(res.data.token);
     } catch (err) {

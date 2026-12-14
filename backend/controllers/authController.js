@@ -7,12 +7,32 @@ import {
   sendMail,
 } from "../utils/mailer.js";
 
+import { isValidTimeZone, normaliseTimeZone } from "../utils/timezone.js";
+
 import { OAuth2Client } from "google-auth-library";
 const client = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 const TOKEN_TTL = "7d";
 const MIN_PASSWORD_LENGTH = 8;
 const RESET_TTL_MS = 60 * 60 * 1000; // 1 hour
+
+/**
+ * Keep a returning user's timezone current without making them do anything.
+ *
+ * People move, and a wrong zone means reminders arrive at the wrong time of
+ * day — the one failure this feature exists to prevent. Written only when it
+ * has actually changed, so a normal sign-in stays a single read. Never allowed
+ * to fail a sign-in: a missed update costs a mistimed email, not access.
+ */
+const rememberTimeZone = async (user, timeZone) => {
+  if (!isValidTimeZone(timeZone) || user.timeZone === timeZone) return;
+
+  try {
+    await UserModel.updateOne({ _id: user._id }, { $set: { timeZone } });
+  } catch (error) {
+    console.error("Could not update the user's timezone:", error.message);
+  }
+};
 
 // Normalise so "Yash@Gmail.com " and "yash@gmail.com" are the same account.
 const normaliseEmail = (email) => String(email || "").trim().toLowerCase();
@@ -83,6 +103,10 @@ export const signup = async (req, res) => {
       dob: dob || null,
       email,
       password,
+      // Reminders are only useful at the right time of day, and only the
+      // client knows where the user is. Anything we don't recognise falls
+      // back to UTC rather than rejecting an otherwise valid signup.
+      timeZone: normaliseTimeZone(req.body.timeZone),
     });
 
     return res.status(201).json(authPayload(user));
@@ -141,6 +165,8 @@ export const login = async (req, res) => {
     const matches = await user.comparePassword(password);
     if (!matches) return invalid();
 
+    await rememberTimeZone(user, req.body.timeZone);
+
     return res.status(200).json(authPayload(user));
   } catch (error) {
     console.error("Login error:", error);
@@ -188,12 +214,16 @@ export const googleLogin = async (req, res) => {
         email: normaliseEmail(email),
         dob: null,
         googleId: sub,
+        timeZone: normaliseTimeZone(req.body.timeZone),
       });
-    } else if (!user.googleId) {
-      // Existing password account signing in with the same Google email —
-      // link the two rather than creating a duplicate.
-      user.googleId = sub;
-      await user.save();
+    } else {
+      if (!user.googleId) {
+        // Existing password account signing in with the same Google email —
+        // link the two rather than creating a duplicate.
+        user.googleId = sub;
+        await user.save();
+      }
+      await rememberTimeZone(user, req.body.timeZone);
     }
 
     return res.status(200).json(authPayload(user));
