@@ -73,8 +73,12 @@ JWT_SECRET=replace_with_a_long_random_string
 NODE_ENV=development
 
 # Comma-separated list of allowed frontend origins in production.
-# localhost:5173 is always allowed.
+# localhost:5173 is allowed automatically outside production.
 CLIENT_URL=https://your-app.vercel.app
+
+# Where this API answers from. Used for links that are clicked out of an
+# email by someone who isn't signed in — the unsubscribe link above all.
+API_BASE_URL=https://your-api.vercel.app
 
 # Protects the reminder trigger endpoint. Required — the endpoint
 # refuses to run if this is unset.
@@ -181,6 +185,24 @@ curl        https://your-api/api/cron/trigger -H "Authorization: Bearer $CRON_SE
 ```
 
 Use exactly one of the three — the job skips users it has already emailed today, but running two schedulers is still pointless work.
+
+### Consent
+
+Every reminder email carries an unsubscribe link and the `List-Unsubscribe`
+headers that make mail clients show a native one-click Unsubscribe button.
+That link works without signing in, because nobody signs in to stop being
+emailed — and if the only way out is a forgotten password, people press
+"Report spam" instead, which damages the sending reputation of the one account
+this product mails through.
+
+Unsubscribed accounts are excluded by the query itself, not filtered later.
+Re-subscribing (`POST /api/users/notifications`) rotates the token, so an old
+email in the archive can't silently switch reminders off again months later.
+
+`DELETE /api/users/me` removes the account, its birthdays and its uploaded
+photos together. Without it, erasure requests were not implementable: deleting
+the user row by hand left birthdays nothing joined back to and images public
+on Cloudinary at guessable URLs.
 
 ### Knowing it worked
 

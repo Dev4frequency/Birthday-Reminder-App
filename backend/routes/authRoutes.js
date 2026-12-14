@@ -11,6 +11,11 @@ import {
 } from "../controllers/authController.js";
 
 import authMiddleware from "../middlewares/authMiddleware.js";
+import {
+  deleteAccount,
+  setNotifications,
+  unsubscribe,
+} from "../controllers/accountController.js";
 
 const router = express.Router();
 
@@ -69,7 +74,13 @@ router.post("/google-login", authLimiter, googleLogin);
 router.post("/forgot-password", forgotPasswordLimiter, forgotPassword);
 router.post("/reset-password/:token", authLimiter, resetPassword);
 
+// Public: opened from an email client by someone who is not signed in. The
+// token in the path is the authorisation.
+router.get("/unsubscribe/:token", unsubscribe);
+
 router.get("/me", authMiddleware, getMe);
+router.delete("/me", authMiddleware, deleteAccount);
+router.post("/notifications", authMiddleware, setNotifications);
 router.put("/dob", authMiddleware, updateDob);
 
 export default router;

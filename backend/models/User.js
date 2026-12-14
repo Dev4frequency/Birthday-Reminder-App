@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import mongoose from "mongoose";
 import bcrypt from "bcryptjs";
 
@@ -73,6 +74,30 @@ const userSchema = new mongoose.Schema(
         validator: Number.isInteger,
         message: "Reminder hour must be a whole number between 0 and 23.",
       },
+    },
+    /**
+     * Whether this account wants reminder emails at all.
+     *
+     * There was previously no way to stop them. Someone who drifted away from
+     * the app kept receiving mail with no off switch and no account deletion,
+     * so their only recourse was Gmail's "Report spam" — which damages the
+     * sending reputation of the one account the whole product sends through,
+     * degrading delivery for every other user.
+     */
+    notificationsEnabled: {
+      type: Boolean,
+      default: true,
+    },
+    /**
+     * Lets the unsubscribe link in an email work without signing in — nobody
+     * logs in to stop being emailed. Random, per-account, and regenerated if
+     * the user turns notifications back on, so an old link can't silently
+     * re-disable them later.
+     */
+    unsubscribeToken: {
+      type: String,
+      default: () => crypto.randomBytes(32).toString("hex"),
+      index: true,
     },
     // When the password last changed. Tokens issued before this moment are
     // refused, so resetting a password signs out every other device.

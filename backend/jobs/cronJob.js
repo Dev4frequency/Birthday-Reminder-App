@@ -3,7 +3,11 @@ import dotenv from "dotenv";
 import Birthday from "../models/Birthday.js";
 import User from "../models/User.js";
 import connectDB from "../config/db.js";
-import { isEmailConfigured, sendMail } from "../utils/mailer.js";
+import {
+  apiBaseUrl,
+  isEmailConfigured,
+  sendMail,
+} from "../utils/mailer.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 import {
   isReminderHourNow,
@@ -102,6 +106,9 @@ const describeLeadTime = (daysBefore) => {
   return `is in <strong>${daysBefore} days</strong>!`;
 };
 
+const unsubscribeUrl = (user) =>
+  `${apiBaseUrl()}/api/users/unsubscribe/${user.unsubscribeToken}`;
+
 const buildEmailHtml = (user, reminders) => {
   const reminderListHtml = reminders
     .map(
@@ -140,6 +147,9 @@ const buildEmailHtml = (user, reminders) => {
                             </div>
                             <div style="background-color: #f4f4f7; padding: 20px; font-size: 12px; color: #888;">
                                 <p style="margin: 0;">You received this email because you use Frequency.</p>
+                                <p style="margin: 5px 0 0 0;">
+                                    <a href="${unsubscribeUrl(user)}" style="color: #888;">Unsubscribe from birthday reminders</a>
+                                </p>
                                 <p style="margin: 5px 0 0 0;">&copy; ${new Date().getFullYear()} Frequency. All rights reserved.</p>
                             </div>
                         </div>
@@ -188,9 +198,11 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     // depends on the zone's current daylight-saving state, which isn't a value
     // we can index. The projection keeps the scan cheap; if this ever becomes
     // the bottleneck, store a UTC send-minute alongside the zone and index it.
+    // `notificationsEnabled` is part of the query, not a later filter: an
+    // unsubscribed account should never even be considered.
     const allUsers = await User.find(
-      {},
-      "name email timeZone reminderHour"
+      { notificationsEnabled: { $ne: false } },
+      "name email timeZone reminderHour unsubscribeToken"
     ).lean();
 
     const candidates = usersDueNow(allUsers, now, force);
@@ -267,6 +279,10 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
           to: user.email,
           subject: `🎉 You have ${claimed.length} birthday reminder(s) today!`,
           html: buildEmailHtml(user, claimed),
+          // Mail clients surface this as a one-click "Unsubscribe" button next
+          // to the sender. Offering it is what keeps people from reaching for
+          // "Report spam" instead, which is what actually destroys deliverability.
+          unsubscribeUrl: unsubscribeUrl(user),
         });
 
         await User.updateOne(

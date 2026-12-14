@@ -50,7 +50,13 @@ const getTransporter = () => {
   return transporter;
 };
 
-export const sendMail = async ({ to, subject, html, replyTo }) => {
+export const sendMail = async ({
+  to,
+  subject,
+  html,
+  replyTo,
+  unsubscribeUrl,
+}) => {
   const mailer = getTransporter();
   if (!mailer) throw new Error("Email is not configured on this server.");
 
@@ -61,6 +67,18 @@ export const sendMail = async ({ to, subject, html, replyTo }) => {
     html,
     // Replies reach a real person instead of the app's own mailbox.
     ...(replyTo ? { replyTo } : {}),
+    // Gmail and Outlook render these as a native "Unsubscribe" control beside
+    // the sender name. A reader who can leave in one click doesn't press
+    // "Report spam" — and spam complaints are what actually ruin the sending
+    // reputation of the single account this product mails through.
+    ...(unsubscribeUrl
+      ? {
+          headers: {
+            "List-Unsubscribe": `<${unsubscribeUrl}>`,
+            "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+          },
+        }
+      : {}),
   });
 };
 
@@ -68,6 +86,14 @@ export const sendMail = async ({ to, subject, html, replyTo }) => {
  * Where the frontend lives, for links inside emails. Falls back to the Vite dev
  * server so reset links work in local development.
  */
+/**
+ * Where this API answers from, for links that must work when clicked out of an
+ * email by someone who is not signed in — the unsubscribe link, above all.
+ */
+export const apiBaseUrl = () =>
+  (process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 3000}`)
+    .replace(/\/+$/, "");
+
 export const clientBaseUrl = () => {
   const configured = (process.env.CLIENT_URL || "")
     .split(",")
