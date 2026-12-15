@@ -500,7 +500,14 @@ export const resetPassword = async (req, res) => {
 export const getMe = async (req, res) => {
   try {
     // password is select:false; googleId is an internal identifier.
-    const user = await UserModel.findById(req.user.id).select("-googleId -__v -passwordChangedAt -reminderSentOn");
+    //
+    // unsubscribeToken is excluded deliberately: it switches reminders off with
+    // no login at all, so it belongs in exactly one place — the link inside an
+    // email. Returning it here put a standing credential into localStorage,
+    // devtools, and any frontend error report that serialises the profile.
+    const user = await UserModel.findById(req.user.id).select(
+      "-googleId -__v -passwordChangedAt -reminderSentOn -unsubscribeToken"
+    );
 
     if (!user) {
       return res
