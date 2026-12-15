@@ -80,27 +80,27 @@ const Dashboard = () => {
     }
   };
 
-  // Save new or updated birthday
+  /**
+   * Deliberately does not catch: the modal needs the rejection so it can stay
+   * open with the user's input intact. Catching here and then closing meant a
+   * single rejected field discarded the whole form.
+   */
   const handleSaveBirthday = async (formData) => {
-    try {
-      const res = editingBirthday
-        ? await updateBirthday(editingBirthday._id, formData)
-        : await addBirthday(formData);
+    const res = editingBirthday
+      ? await updateBirthday(editingBirthday._id, formData)
+      : await addBirthday(formData);
 
-      handleSuccess(
-        editingBirthday
-          ? "🎉 Birthday updated successfully"
-          : "🎉 Birthday added successfully"
-      );
+    handleSuccess(
+      editingBirthday
+        ? "🎉 Birthday updated successfully"
+        : "🎉 Birthday added successfully"
+    );
 
-      // The birthday saves even when its optional photo couldn't be stored —
-      // say so rather than letting the picture vanish without explanation.
-      if (res?.data?.photoWarning) handleWarning(res.data.photoWarning);
+    // The birthday saves even when its optional photo couldn't be stored —
+    // say so rather than letting the picture vanish without explanation.
+    if (res?.data?.photoWarning) handleWarning(res.data.photoWarning);
 
-      fetchBirthdays();
-    } catch (err) {
-      handleError(err.message || "Error saving birthday");
-    }
+    await fetchBirthdays();
     setShowModal(false);
     setEditingBirthday(null);
   };

@@ -12,6 +12,8 @@ import {
   Cake,
   PartyPopper,
   Sparkles,
+  AlertTriangle,
+  RefreshCw,
 } from "lucide-react";
 import BirthdayModal from "../components/BirthdayModal";
 import {
@@ -35,6 +37,9 @@ function BirthdayList() {
   const [editingBirthday, setEditingBirthday] = useState(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [loading, setLoading] = useState(true);
+  // Separate from `birthdays`, because an empty array has to be able to mean
+  // "you haven't added any yet" and nothing else.
+  const [loadError, setLoadError] = useState("");
   const [deletingId, setDeletingId] = useState(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [birthdayToDelete, setBirthdayToDelete] = useState(null);
@@ -47,13 +52,26 @@ function BirthdayList() {
     fetchBirthdays();
   }, []);
 
+  /**
+   * A failed load is not an empty list.
+   *
+   * This used to answer a failure with `setBirthdays([])`, which rendered
+   * "(0 total)" and "Start adding birthdays to build your celebration list!" —
+   * telling someone with forty saved birthdays that they had none, at the exact
+   * moment the app was least able to prove otherwise. The existing data is kept
+   * on screen and the failure is reported as a failure.
+   */
   const fetchBirthdays = async () => {
     try {
+      setLoadError("");
       const res = await getBirthdays();
       setBirthdays(res?.data || []);
     } catch (err) {
-      console.error("Failed to fetch birthdays:", err.message);
-      setBirthdays([]);
+      setLoadError(
+        err.isNetworkError
+          ? "We couldn't reach the server. Your birthdays are safe — this page just couldn't load them."
+          : err.message
+      );
     } finally {
       setLoading(false);
     }
@@ -91,27 +109,29 @@ function BirthdayList() {
     }
   };
 
+  /**
+   * Deliberately does not catch.
+   *
+   * The modal needs to know the save failed so it can stay open with the user's
+   * input intact and point at the field the server rejected. This used to catch
+   * here and then close unconditionally, so a 400 on the last field threw away
+   * the name, date, note and photo along with it.
+   */
   const handleSaveBirthday = async (birthdayData) => {
-    try {
-      const res = editingBirthday
-        ? await updateBirthday(editingBirthday._id, birthdayData)
-        : await addBirthday(birthdayData);
+    const res = editingBirthday
+      ? await updateBirthday(editingBirthday._id, birthdayData)
+      : await addBirthday(birthdayData);
 
-      handleSuccess(
-        editingBirthday
-          ? "🎉 Birthday updated successfully"
-          : "🎉 Birthday added successfully"
-      );
+    handleSuccess(
+      editingBirthday
+        ? "🎉 Birthday updated successfully"
+        : "🎉 Birthday added successfully"
+    );
 
-      // The birthday saves even when its optional photo couldn't be stored.
-      if (res?.data?.photoWarning) handleWarning(res.data.photoWarning);
+    // The birthday saves even when its optional photo couldn't be stored.
+    if (res?.data?.photoWarning) handleWarning(res.data.photoWarning);
 
-      fetchBirthdays();
-    } catch (err) {
-      // This used to only reach the console, so a failed save looked like
-      // nothing had happened at all.
-      handleError(err.message || "Failed to save birthday");
-    }
+    await fetchBirthdays();
     setShowModal(false);
     setEditingBirthday(null);
   };
@@ -156,6 +176,15 @@ function BirthdayList() {
         text: "text-yellow-700 dark:text-yellow-300",
         border: "border-yellow-200 dark:border-yellow-600/30",
         icon: "💼",
+      },
+      // Relative has always been a valid relation in the schema, but had no
+      // entry here, so one fell through to Other's grey badge and 🤝 icon while
+      // the label still read "Relative".
+      Relative: {
+        bg: "from-teal-400/10 to-cyan-400/10 dark:from-teal-600/20 dark:to-cyan-600/20",
+        text: "text-teal-700 dark:text-teal-300",
+        border: "border-teal-200 dark:border-teal-600/30",
+        icon: "👪",
       },
       Partner: {
         bg: "from-pink-400/10 to-rose-400/10 dark:from-pink-600/20 dark:to-rose-600/20",
@@ -258,7 +287,9 @@ function BirthdayList() {
                     All Birthdays
                   </h1>
                   <p className="text-gray-600 dark:text-gray-400">
-                    Manage all your saved birthdays ({birthdays.length} total)
+                    {loadError && birthdays.length === 0
+                      ? "Couldn't load your birthdays"
+                      : `Manage all your saved birthdays (${birthdays.length} total)`}
                   </p>
                 </div>
               </div>
@@ -316,6 +347,7 @@ function BirthdayList() {
                   <option value="Friend">👥 Friend</option>
                   <option value="Family">👨‍👩‍👧‍👦 Family</option>
                   <option value="Colleague">💼 Colleague</option>
+                  <option value="Relative">👪 Relative</option>
                   <option value="Partner">💕 Partner</option>
                   <option value="Other">🤝 Other</option>
                 </select>
@@ -332,9 +364,33 @@ function BirthdayList() {
             </div>
           </div>
 
+          {/* Why the list couldn't be loaded, and a way to try again. */}
+          {loadError && (
+            <div
+              role="alert"
+              className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 mb-6 bg-red-50 dark:bg-red-900/20 border border-red-300 dark:border-red-800 rounded-lg"
+            >
+              <AlertTriangle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0" />
+              <p className="flex-1 text-sm text-red-800 dark:text-red-200">
+                {loadError}
+              </p>
+              <button
+                onClick={fetchBirthdays}
+                className="inline-flex items-center justify-center space-x-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors shrink-0"
+              >
+                <RefreshCw className="w-4 h-4" />
+                <span>Try again</span>
+              </button>
+            </div>
+          )}
+
           {/* Birthday List */}
           <div className="space-y-4">
-            {filteredBirthdays.length === 0 ? (
+            {/* The empty state is suppressed while a load has failed: "Start
+                adding birthdays" is encouraging when the list is genuinely
+                empty and a lie when the request simply didn't arrive. */}
+            {loadError && birthdays.length === 0 ? null : filteredBirthdays.length ===
+              0 ? (
               <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
                 <div className="w-16 h-16 bg-purple-100 dark:bg-purple-900/20 rounded-full flex items-center justify-center mx-auto mb-4">
                   <Calendar className="w-8 h-8 text-purple-600 dark:text-purple-400" />
