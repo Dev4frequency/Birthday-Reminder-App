@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Calendar, Gift, X, Check, AlertCircle, Loader2 } from "lucide-react";
+
+import { useModalDismiss } from "../hooks/useModalDismiss.js";
 
 function UserDOBModal({ isOpen, onClose, onSave }) {
   const [dob, setDob] = useState("");
@@ -32,13 +34,15 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
     }
   };
 
-  const handleClose = () => {
+  const handleClose = useCallback(() => {
     if (!saving) {
       setDob("");
       setError("");
       onClose();
     }
-  };
+  }, [saving, onClose]);
+
+  useModalDismiss(isOpen, handleClose, saving);
 
   const handleDateChange = (e) => {
     setDob(e.target.value);
@@ -49,7 +53,16 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
 
   return (
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-      <div className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md border border-gray-200 dark:border-gray-700">
+      {/* `role="dialog"` with `aria-modal` is what tells a screen reader this is
+          a dialog and that the page behind it is inert. Without it the content
+          read as part of the page underneath, in whatever order it happened to
+          sit in the DOM. */}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="dob-modal-title"
+        className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md border border-gray-200 dark:border-gray-700"
+      >
         {/* Header */}
         <div className="relative p-6 pb-4 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center justify-center mb-3">
@@ -58,18 +71,23 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
             </div>
           </div>
 
-          <h2 className="text-xl font-semibold text-center text-gray-900 dark:text-white">
+          <h2
+            id="dob-modal-title"
+            className="text-xl font-semibold text-center text-gray-900 dark:text-white"
+          >
             Add Your Birthday
           </h2>
 
           <p className="text-center text-gray-600 dark:text-gray-400 text-sm mt-2">
-            We'll remind you about upcoming birthdays
+            We'll remind you about upcoming birthdays. You can add it later from
+            Settings.
           </p>
 
           {/* Close Button */}
           <button
             onClick={handleClose}
             disabled={saving}
+            aria-label="Close"
             className="absolute top-4 right-4 p-2 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <X className="w-4 h-4 text-gray-500 dark:text-gray-400" />
@@ -141,9 +159,12 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
                 Privacy Note
               </span>
             </div>
+            {/* This said "stored locally", which was simply untrue — it is
+                saved to the account on the server. A privacy note that
+                misdescribes where the data goes is worse than no note. */}
             <p className="text-sm text-blue-700 dark:text-blue-400">
-              Your birthday information is stored locally and used only for
-              reminders.
+              Saved to your account and used only to tell you when it's your
+              birthday. It is never shared.
             </p>
           </div>
         </div>

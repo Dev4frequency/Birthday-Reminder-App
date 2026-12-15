@@ -3,10 +3,15 @@ import { useNavigate } from "react-router-dom";
 import { User, Bell, Download, Trash2, Save, Loader2 } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
-import { deleteAccount, updateSettings } from "../services/userService.js";
+import {
+  deleteAccount,
+  updateDob,
+  updateSettings,
+} from "../services/userService.js";
 import { getBirthdays } from "../services/birthdayService.js";
 import { downloadCsv, toCsv } from "../utils/csv.js";
 import { handleError, handleSuccess } from "../utils/toast.js";
+import Loading from "../components/Loading.jsx";
 
 /**
  * Columns are declared rather than written inline so the header row and the
@@ -25,7 +30,7 @@ const CSV_COLUMNS = [
 ];
 
 const Settings = () => {
-  const { user, refreshUser, logout } = useAuth();
+  const { user, loadingUser, refreshUser, logout } = useAuth();
   const navigate = useNavigate();
 
   // Seeded from the signed-in user, not from invented placeholders. The page
@@ -36,6 +41,12 @@ const Settings = () => {
     notificationsEnabled: true,
     defaultNotifyBeforeDays: 1,
   });
+
+  // Kept apart from the preference form: it saves through its own endpoint, so
+  // sharing a dirty flag would have one button claim the other's changes.
+  const storedDob = user?.dob ? user.dob.slice(0, 10) : "";
+  const [dob, setDob] = useState(storedDob);
+  const [savingDob, setSavingDob] = useState(false);
 
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -49,7 +60,21 @@ const Settings = () => {
       notificationsEnabled: user.notificationsEnabled ?? true,
       defaultNotifyBeforeDays: user.defaultNotifyBeforeDays ?? 1,
     });
+    setDob(user.dob ? user.dob.slice(0, 10) : "");
   }, [user]);
+
+  const handleSaveDob = async () => {
+    try {
+      setSavingDob(true);
+      await updateDob(dob);
+      await refreshUser();
+      handleSuccess("Your date of birth has been saved.");
+    } catch (error) {
+      handleError(error?.message || "Couldn't save your date of birth.");
+    } finally {
+      setSavingDob(false);
+    }
+  };
 
   // Drives whether Save is offered at all, so the button can't claim there is
   // something to save when the form matches what the server already holds.
@@ -131,6 +156,15 @@ const Settings = () => {
     }
   };
 
+  // Nothing is rendered until the profile has arrived.
+  //
+  // The form's initial state has to be *something*, and for a moment that
+  // something was on screen: reminders shown as on and a one-day default,
+  // regardless of what the account actually held. For a page whose entire
+  // purpose is to show real settings, a flash of invented ones is the same
+  // failure as the hardcoded "John Doe" it replaced — just briefer.
+  if (loadingUser || !user) return <Loading />;
+
   return (
     <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors duration-200">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8">
@@ -164,10 +198,43 @@ const Settings = () => {
                 type="email"
               />
             </div>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-4">
-              Reminders are sent to this address. Get in touch if you need it
-              changed.
-            </p>
+            {/*
+              The only way to set a date of birth used to be a modal that
+              appeared two seconds after the dashboard loaded. Dismiss it — or
+              never see it, because you added your birthdays first — and there
+              was no route back to it anywhere in the app.
+            */}
+            <div className="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700">
+              <label
+                htmlFor="account-dob"
+                className="block text-sm sm:text-base font-medium text-gray-700 dark:text-gray-300 mb-2"
+              >
+                Your Date of Birth
+              </label>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <input
+                  id="account-dob"
+                  type="date"
+                  max={new Date().toISOString().slice(0, 10)}
+                  value={dob}
+                  onChange={(event) => setDob(event.target.value)}
+                  className="w-full sm:w-56 px-4 py-2 sm:py-3 text-sm sm:text-base bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-400 dark:border-gray-500 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                />
+                <button
+                  type="button"
+                  onClick={handleSaveDob}
+                  disabled={!dob || dob === storedDob || savingDob}
+                  className="inline-flex items-center justify-center space-x-2 px-4 py-2 sm:py-3 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
+                >
+                  {savingDob && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{savingDob ? "Saving…" : "Save date of birth"}</span>
+                </button>
+              </div>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-3">
+                Used only to show you a note on your own birthday. Reminders go
+                to the address above.
+              </p>
+            </div>
           </SectionCard>
 
           {/* Notifications */}

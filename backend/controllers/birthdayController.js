@@ -244,6 +244,29 @@ export const updateBirthday = async (req, res) => {
       }
     }
 
+    // Removing the photo without replacing it.
+    //
+    // The form's "remove" control used to clear only its own preview and send
+    // nothing at all, so the server kept the image and it reappeared on the
+    // next load — the control looked as though it had worked. Honoured only
+    // when no replacement was uploaded, so a request doing both can't delete
+    // the image it just stored.
+    if (!photo.uploaded && req.body.removeImage === "true") {
+      const removedId = birthday.cloudinaryId;
+      birthday.imageUrl = null;
+      birthday.cloudinaryId = null;
+
+      if (removedId && isCloudinaryConfigured()) {
+        try {
+          await cloudinary.uploader.destroy(removedId);
+        } catch (error) {
+          // The record is what the user sees. A stranded file costs less than
+          // refusing to remove a photo they asked to be rid of.
+          console.error("⚠️ Could not delete the removed photo:", error.message);
+        }
+      }
+    }
+
     await birthday.save();
     res.status(200).json({
       message: "Birthday updated successfully",

@@ -9,9 +9,22 @@ import {
   Heart,
   Gift,
   Camera,
+  AlertCircle,
 } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
+import { useModalDismiss } from "../hooks/useModalDismiss.js";
+
+// Mirrors backend/middlewares/multer.js. Kept in step by hand, which is why
+// both ends now quote the same numbers in the same words.
+const MAX_UPLOAD_MB = 5;
+const MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024;
+const ACCEPTED_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+];
 
 const BirthdayModal = ({ birthday, onSave, onClose }) => {
   const { user } = useAuth();
@@ -30,8 +43,13 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
   });
 
   const [errors, setErrors] = useState({});
+  const [submitError, setSubmitError] = useState("");
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Escape closes it and the page behind stops scrolling. Not while a save is
+  // in flight, so a stray keypress can't abandon a request mid-way.
+  useModalDismiss(true, onClose, isSubmitting);
 
   // Load birthday data when editing; seed from the user's default when adding.
   useEffect(() => {
@@ -75,20 +93,22 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
   const handleFileChange = (e) => {
     const file = e.target.files[0];
     if (file) {
-      // Validate file size (max 10MB)
-      if (file.size > 10 * 1024 * 1024) {
+      // These must agree with backend/middlewares/multer.js. They previously
+      // did not — the form allowed any image up to 10 MB while the server
+      // accepts four types up to 5 MB — so a 7 MB image, or a BMP, was accepted
+      // here, uploaded in full, and only then rejected.
+      if (file.size > MAX_UPLOAD_BYTES) {
         setErrors((prev) => ({
           ...prev,
-          avatar: "File size must be less than 10MB",
+          avatar: `That image is too large (${MAX_UPLOAD_MB} MB maximum).`,
         }));
         return;
       }
 
-      // Validate file type
-      if (!file.type.startsWith("image/")) {
+      if (!ACCEPTED_IMAGE_TYPES.includes(file.type)) {
         setErrors((prev) => ({
           ...prev,
-          avatar: "Only image files are allowed",
+          avatar: "Only JPEG, PNG, WebP and GIF images can be uploaded.",
         }));
         return;
       }
@@ -101,9 +121,23 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
     }
   };
 
+  /**
+   * Clearing the photo locally only ever worked for one that hadn't been
+   * uploaded yet. On an existing birthday it blanked the preview and nothing
+   * else: no field was sent, so the server kept the image and it reappeared on
+   * the next load — the control looked like it had worked and hadn't.
+   *
+   * `removeImage` is sent with the save so the server can actually drop it.
+   */
   const removeAvatar = () => {
-    setFormData((prev) => ({ ...prev, avatar: null }));
+    setFormData((prev) => ({
+      ...prev,
+      avatar: null,
+      removeImage: Boolean(birthday?.imageUrl),
+    }));
     setPreviewUrl(null);
+    // Revoking here rather than on unmount would break the <img> still showing
+    // it; the browser reclaims object URLs when the document goes anyway.
     if (errors.avatar) {
       setErrors((prev) => ({ ...prev, avatar: "" }));
     }
@@ -132,30 +166,54 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
   // Submit
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (validateForm()) {
-      setIsSubmitting(true);
-      try {
-        const formDataToSend = new FormData();
-        formDataToSend.append("name", formData.name);
-        formDataToSend.append("birthdate", formData.birthdate);
-        formDataToSend.append("relation", formData.relation);
-        formDataToSend.append("note", formData.note);
-        formDataToSend.append("notifyBeforeDays", formData.notifyBeforeDays);
+    if (!validateForm()) return;
 
-        if (formData.avatar instanceof File) {
-          formDataToSend.append("avatar", formData.avatar);
-        }
+    setIsSubmitting(true);
+    setSubmitError("");
 
-        await onSave(formDataToSend);
-      } finally {
-        setIsSubmitting(false);
+    try {
+      const formDataToSend = new FormData();
+      formDataToSend.append("name", formData.name);
+      formDataToSend.append("birthdate", formData.birthdate);
+      formDataToSend.append("relation", formData.relation);
+      formDataToSend.append("note", formData.note);
+      formDataToSend.append("notifyBeforeDays", formData.notifyBeforeDays);
+
+      if (formData.avatar instanceof File) {
+        formDataToSend.append("avatar", formData.avatar);
       }
+      if (formData.removeImage) {
+        formDataToSend.append("removeImage", "true");
+      }
+
+      await onSave(formDataToSend);
+      // Closing is the caller's job and happens only on success, so a rejected
+      // save no longer takes the filled-in form with it.
+    } catch (error) {
+      // The server names the field it rejected. Showing it next to that input
+      // is the difference between "Couldn't save that birthday" and knowing
+      // which of five fields to look at.
+      if (error.fields) {
+        setErrors((previous) => ({ ...previous, ...error.fields }));
+      }
+      setSubmitError(
+        error.isNetworkError
+          ? "We couldn't reach the server. Check your connection and try again."
+          : error.message
+      );
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden border border-gray-200 dark:border-gray-700">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="birthday-modal-title"
+        className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden border border-gray-200 dark:border-gray-700"
+      >
         {/* Header */}
         <div className="p-6 pb-4 bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center justify-between">
@@ -164,7 +222,10 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
                 <Gift className="w-6 h-6 text-purple-600 dark:text-purple-400" />
               </div>
               <div>
-                <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+                <h2
+                  id="birthday-modal-title"
+                  className="text-xl font-semibold text-gray-900 dark:text-white"
+                >
                   {birthday ? "Edit Birthday" : "Add Birthday"}
                 </h2>
                 <p className="text-sm text-gray-600 dark:text-gray-400">
@@ -188,6 +249,25 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
           onSubmit={handleSubmit}
           className="p-6 space-y-5 max-h-[70vh] overflow-y-auto"
         >
+          {/* Why the save was refused. The modal used to close on failure, so
+              this had nowhere to appear and the typed-in form was discarded. */}
+          {submitError && (
+            <div
+              role="alert"
+              className="flex items-start space-x-3 p-4 bg-red-50 dark:bg-red-900/20 border border-red-300 dark:border-red-800 rounded-lg"
+            >
+              <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-400 shrink-0 mt-0.5" />
+              <div className="flex-1">
+                <p className="text-sm font-medium text-red-800 dark:text-red-200">
+                  {submitError}
+                </p>
+                <p className="text-xs text-red-700 dark:text-red-300 mt-1">
+                  Nothing was lost — fix what's flagged and try again.
+                </p>
+              </div>
+            </div>
+          )}
+
           {/* Avatar Upload */}
           <div className="space-y-3">
             <label className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300">
@@ -218,16 +298,26 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
                 )}
               </div>
               <div className="flex-1">
+                {/*
+                  `hidden` removed it from the tab order entirely, so the photo
+                  upload could not be reached by keyboard at all — the label was
+                  the only way in, and a label isn't focusable. The input is now
+                  visually hidden but still focusable, and `peer-focus-visible`
+                  draws the focus ring on the label standing in for it.
+
+                  `accept` lists the four types the server takes rather than
+                  `image/*`, so the file picker stops offering ones it refuses.
+                */}
                 <input
                   id="avatar-upload"
                   type="file"
-                  accept="image/*"
+                  accept={ACCEPTED_IMAGE_TYPES.join(",")}
                   onChange={handleFileChange}
-                  hidden
+                  className="peer sr-only"
                 />
                 <label
                   htmlFor="avatar-upload"
-                  className="inline-flex items-center space-x-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors cursor-pointer"
+                  className="inline-flex items-center space-x-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-gray-800"
                 >
                   <Upload className="w-4 h-4" />
                   <span className="font-medium">Choose Photo</span>
@@ -287,6 +377,10 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               <option value="Family">👨‍👩‍👧‍👦 Family</option>
               <option value="Friend">👥 Friend</option>
               <option value="Colleague">💼 Colleague</option>
+              {/* The schema has always accepted Relative; only the form left it
+                  out, so an existing birthday saved as one could not be edited
+                  without silently changing the relationship to something else. */}
+              <option value="Relative">👪 Relative</option>
               <option value="Partner">💕 Partner</option>
               <option value="Other">🤝 Other</option>
             </select>
