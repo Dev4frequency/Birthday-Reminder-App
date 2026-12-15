@@ -1,27 +1,134 @@
-import { useState } from "react";
-import { User, Bell, Download, Trash2, Save } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { User, Bell, Download, Trash2, Save, Loader2 } from "lucide-react";
+
 import { useAuth } from "../context/useAuth.js";
+import { deleteAccount, updateSettings } from "../services/userService.js";
+import { getBirthdays } from "../services/birthdayService.js";
+import { downloadCsv, toCsv } from "../utils/csv.js";
+import { handleError, handleSuccess } from "../utils/toast.js";
+
+/**
+ * Columns are declared rather than written inline so the header row and the
+ * value row cannot drift apart — the bug where a column is added to one and
+ * forgotten in the other silently shifts every field after it.
+ */
+const CSV_COLUMNS = [
+  { header: "Name", value: (b) => b.name },
+  // Sliced from the ISO string rather than formatted: the birth date is stored
+  // at UTC midnight, and toLocaleDateString() would shift it back a day for
+  // anyone west of Greenwich.
+  { header: "Birth date", value: (b) => b.birthdate?.slice(0, 10) ?? "" },
+  { header: "Relationship", value: (b) => b.relation ?? "" },
+  { header: "Days of notice", value: (b) => b.notifyBeforeDays ?? "" },
+  { header: "Note", value: (b) => b.note ?? "" },
+];
 
 const Settings = () => {
-  const [settings, setSettings] = useState({
-    name: "John Doe",
-    email: "john@example.com",
-    enableReminders: true,
-    daysBefore: 3,
-    emailReminders: true,
+  const { user, refreshUser, logout } = useAuth();
+  const navigate = useNavigate();
+
+  // Seeded from the signed-in user, not from invented placeholders. The page
+  // used to open on a hardcoded "John Doe" with reminders shown as on, which
+  // told every user their preferences were something other than what was
+  // actually stored.
+  const [form, setForm] = useState({
+    notificationsEnabled: true,
+    defaultNotifyBeforeDays: 1,
   });
 
-  const { user } = useAuth();
+  const [saving, setSaving] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [deleteConfirmation, setDeleteConfirmation] = useState("");
 
-  const handleToggle = (key) => {
-    setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+  useEffect(() => {
+    if (!user) return;
+    setForm({
+      notificationsEnabled: user.notificationsEnabled ?? true,
+      defaultNotifyBeforeDays: user.defaultNotifyBeforeDays ?? 1,
+    });
+  }, [user]);
+
+  // Drives whether Save is offered at all, so the button can't claim there is
+  // something to save when the form matches what the server already holds.
+  const isDirty = useMemo(() => {
+    if (!user) return false;
+    return (
+      form.notificationsEnabled !== (user.notificationsEnabled ?? true) ||
+      Number(form.defaultNotifyBeforeDays) !==
+        (user.defaultNotifyBeforeDays ?? 1)
+    );
+  }, [form, user]);
+
+  const handleSave = async () => {
+    const days = Number(form.defaultNotifyBeforeDays);
+
+    // Checked here as well as on the server, because an empty field reaching
+    // the API as 0 would silently mean "no notice at all".
+    if (
+      form.defaultNotifyBeforeDays === "" ||
+      !Number.isInteger(days) ||
+      days < 0 ||
+      days > 365
+    ) {
+      handleError("Days of notice must be a whole number between 0 and 365.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      await updateSettings({
+        notificationsEnabled: form.notificationsEnabled,
+        defaultNotifyBeforeDays: days,
+      });
+      // Re-read rather than trusting the local copy, so what is shown next is
+      // what the server actually stored.
+      await refreshUser();
+      handleSuccess("Your settings have been saved.");
+    } catch (error) {
+      handleError(error.message);
+    } finally {
+      setSaving(false);
+    }
   };
 
-  const handleDaysChange = (e) => {
-    setSettings((prev) => ({
-      ...prev,
-      daysBefore: parseInt(e.target.value),
-    }));
+  const handleExport = async () => {
+    try {
+      setExporting(true);
+      const { data } = await getBirthdays();
+
+      if (!data?.length) {
+        handleError("There are no birthdays to export yet.");
+        return;
+      }
+
+      downloadCsv(
+        `frequency-birthdays-${new Date().toISOString().slice(0, 10)}.csv`,
+        toCsv(data, CSV_COLUMNS)
+      );
+      handleSuccess(`Exported ${data.length} birthdays.`);
+    } catch (error) {
+      handleError(error?.message || "Couldn't export your birthdays.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    try {
+      setDeleting(true);
+      await deleteAccount();
+      // Clear the session before navigating: the token now refers to an account
+      // that no longer exists, and leaving it in place sends the next request
+      // into a 401 and an "expired session" message that blames the user.
+      logout();
+      navigate("/", { replace: true });
+    } catch (error) {
+      handleError(error.message);
+      setDeleting(false);
+    }
   };
 
   return (
@@ -42,20 +149,26 @@ const Settings = () => {
           <SectionCard
             icon={<User className="icon text-gray-600 dark:text-gray-200" />}
             title="Account Information"
-            subtitle="Update your personal details"
+            subtitle="Your sign-in details"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-              <LabeledInput label="Full Name" value={user?.name} readOnly />
               <LabeledInput
+                id="account-name"
+                label="Full Name"
+                value={user?.name ?? ""}
+              />
+              <LabeledInput
+                id="account-email"
                 label="Email Address"
-                value={user?.email}
+                value={user?.email ?? ""}
                 type="email"
               />
             </div>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-4">
+              Reminders are sent to this address. Get in touch if you need it
+              changed.
+            </p>
           </SectionCard>
-          <p className="text-center text-red-900">
-            The following features have not been implemented yet
-          </p>
 
           {/* Notifications */}
           <SectionCard
@@ -64,41 +177,51 @@ const Settings = () => {
             subtitle="Control how and when you receive reminders"
           >
             <ToggleSetting
-              title="Birthday Reminders"
-              description="Get notified about upcoming birthdays"
-              enabled={settings.enableReminders}
-              onToggle={() => handleToggle("enableReminders")}
+              id="toggle-reminders"
+              title="Birthday Reminder Emails"
+              description="Turn this off to stop all reminder emails. Your saved birthdays are kept."
+              enabled={form.notificationsEnabled}
+              onToggle={() =>
+                setForm((previous) => ({
+                  ...previous,
+                  notificationsEnabled: !previous.notificationsEnabled,
+                }))
+              }
             />
             <div className="flex flex-col sm:flex-row sm:items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg mt-4">
-              <div className="flex-1 mb-4 sm:mb-0">
-                <h3 className="font-medium text-gray-900 dark:text-white mb-1">
-                  Reminder Timing
-                </h3>
+              <div className="flex-1 mb-4 sm:mb-0 sm:pr-6">
+                <label
+                  htmlFor="default-days"
+                  className="block font-medium text-gray-900 dark:text-white mb-1"
+                >
+                  Default notice for new birthdays
+                </label>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
-                  How many days before the birthday should we remind you?
+                  New birthdays start with this much notice. You can still
+                  change it per person, and birthdays you've already saved stay
+                  as they are.
                 </p>
               </div>
-              <div className="flex items-center space-x-2">
+              <div className="flex items-center space-x-2 shrink-0">
                 <input
+                  id="default-days"
                   type="number"
-                  min="1"
-                  max="30"
-                  value={settings.daysBefore}
-                  onChange={handleDaysChange}
-                  className="w-20 px-3 py-2 text-sm text-center bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  min="0"
+                  max="365"
+                  value={form.defaultNotifyBeforeDays}
+                  onChange={(event) =>
+                    setForm((previous) => ({
+                      ...previous,
+                      defaultNotifyBeforeDays: event.target.value,
+                    }))
+                  }
+                  className="w-20 px-3 py-2 text-sm text-center bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-400 dark:border-gray-500 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
                 />
                 <span className="text-sm text-gray-700 dark:text-gray-300">
                   days before
                 </span>
               </div>
             </div>
-            <ToggleSetting
-              title="Email Notifications"
-              description="Receive reminders via email"
-              enabled={settings.emailReminders}
-              onToggle={() => handleToggle("emailReminders")}
-              className="mt-4"
-            />
           </SectionCard>
 
           {/* Data Management */}
@@ -107,11 +230,22 @@ const Settings = () => {
               <Download className="icon text-orange-600 dark:text-orange-400" />
             }
             title="Data Management"
-            subtitle="Export or manage your birthday data"
+            subtitle="Take a copy of your birthday data"
           >
-            <button className="w-full sm:w-auto flex items-center justify-center space-x-2 px-5 py-3 text-sm font-medium border border-gray-300 dark:border-gray-600 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition">
-              <Download className="w-4 h-4" />
-              <span>Export Birthday Data (CSV)</span>
+            <button
+              type="button"
+              onClick={handleExport}
+              disabled={exporting}
+              className="w-full sm:w-auto flex items-center justify-center space-x-2 px-5 py-3 text-sm font-medium border border-gray-400 dark:border-gray-500 rounded-md hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-700 dark:text-gray-300 transition disabled:opacity-60 disabled:cursor-not-allowed"
+            >
+              {exporting ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Download className="w-4 h-4" />
+              )}
+              <span>
+                {exporting ? "Preparing…" : "Export Birthday Data (CSV)"}
+              </span>
             </button>
           </SectionCard>
 
@@ -122,7 +256,7 @@ const Settings = () => {
                 <Trash2 className="icon text-red-600 dark:text-red-400" />
               </div>
               <div>
-                <h2 className="text-xl font-semibold text-red-600 dark:text-red-400">
+                <h2 className="text-xl font-semibold text-red-700 dark:text-red-400">
                   Danger Zone
                 </h2>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
@@ -134,21 +268,88 @@ const Settings = () => {
               <h3 className="font-medium text-red-800 dark:text-red-300 mb-2">
                 Delete Account
               </h3>
-              <p className="text-sm text-red-600 dark:text-red-400 mb-4">
-                This will permanently delete your account and all associated
-                birthday data. This action cannot be undone.
+              <p className="text-sm text-red-700 dark:text-red-400 mb-4">
+                This permanently deletes your account, every birthday you've
+                saved and every photo you've uploaded. It cannot be undone.
               </p>
-              <button className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-md font-medium transition">
-                Delete My Account
-              </button>
+
+              {confirmingDelete ? (
+                <div className="space-y-3">
+                  <label
+                    htmlFor="delete-confirm"
+                    className="block text-sm font-medium text-red-800 dark:text-red-300"
+                  >
+                    Type <span className="font-mono font-bold">DELETE</span> to
+                    confirm
+                  </label>
+                  <input
+                    id="delete-confirm"
+                    type="text"
+                    autoComplete="off"
+                    value={deleteConfirmation}
+                    onChange={(event) =>
+                      setDeleteConfirmation(event.target.value)
+                    }
+                    className="w-full sm:w-56 px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-red-400 dark:border-red-600 rounded-md focus:ring-2 focus:ring-red-500 focus:outline-none"
+                  />
+                  <div className="flex flex-wrap gap-3">
+                    <button
+                      type="button"
+                      onClick={handleDelete}
+                      disabled={deleteConfirmation !== "DELETE" || deleting}
+                      className="flex items-center space-x-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-md font-medium transition disabled:opacity-50 disabled:cursor-not-allowed"
+                    >
+                      {deleting && (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      )}
+                      <span>
+                        {deleting ? "Deleting…" : "Permanently delete"}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmingDelete(false);
+                        setDeleteConfirmation("");
+                      }}
+                      disabled={deleting}
+                      className="px-4 py-2 border border-gray-400 dark:border-gray-500 text-gray-700 dark:text-gray-300 text-sm rounded-md font-medium hover:bg-gray-100 dark:hover:bg-gray-700 transition disabled:opacity-50"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDelete(true)}
+                  className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-md font-medium transition"
+                >
+                  Delete My Account
+                </button>
+              )}
             </div>
           </div>
 
           {/* Save Button */}
-          <div className="flex justify-end">
-            <button className="flex items-center space-x-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-md transition">
-              <Save className="w-4 h-4" />
-              <span>Save Changes</span>
+          <div className="flex items-center justify-end gap-4">
+            {isDirty && !saving && (
+              <span className="text-sm text-gray-500 dark:text-gray-400">
+                You have unsaved changes
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!isDirty || saving}
+              className="flex items-center space-x-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {saving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>{saving ? "Saving…" : "Save Changes"}</span>
             </button>
           </div>
         </div>
@@ -163,16 +364,25 @@ export default Settings;
 // Reusable components below
 //
 
-const LabeledInput = ({ label, value, type = "text", readOnly = false }) => (
+/**
+ * A read-only field. Both values it shows — name and email — are fixed after
+ * sign-up, and the email one previously looked fully editable: you could type a
+ * new address into it, and nothing anywhere saved it.
+ */
+const LabeledInput = ({ id, label, value, type = "text" }) => (
   <div>
-    <label className="block text-sm sm:text-base font-medium text-gray-700 dark:text-gray-300 mb-2">
+    <label
+      htmlFor={id}
+      className="block text-sm sm:text-base font-medium text-gray-700 dark:text-gray-300 mb-2"
+    >
       {label}
     </label>
     <input
+      id={id}
       type={type}
       value={value}
-      readOnly={readOnly}
-      className="w-full px-4 py-2 sm:py-3 text-sm sm:text-base bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+      readOnly
+      className="w-full px-4 py-2 sm:py-3 text-sm sm:text-base bg-gray-100 dark:bg-gray-900 text-gray-600 dark:text-gray-400 border border-gray-400 dark:border-gray-500 rounded-md cursor-default focus:outline-none focus:ring-2 focus:ring-blue-500"
     />
   </div>
 );
@@ -193,6 +403,7 @@ const SectionCard = ({ icon, title, subtitle, children }) => (
 );
 
 const ToggleSetting = ({
+  id,
   title,
   description,
   enabled,
@@ -202,14 +413,27 @@ const ToggleSetting = ({
   <div
     className={`flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg ${className}`}
   >
-    <div>
-      <h3 className="font-medium text-gray-900 dark:text-white">{title}</h3>
+    <div className="pr-6">
+      <h3 id={`${id}-label`} className="font-medium text-gray-900 dark:text-white">
+        {title}
+      </h3>
       <p className="text-sm text-gray-500 dark:text-gray-400">{description}</p>
     </div>
+    {/*
+      role="switch" with aria-checked is what makes this announce as "Birthday
+      Reminder Emails, switch, on" rather than as an unlabelled button whose
+      state is carried purely in background colour — which a screen reader
+      cannot see and a colour-blind user cannot distinguish.
+    */}
     <button
+      type="button"
+      id={id}
+      role="switch"
+      aria-checked={enabled}
+      aria-labelledby={`${id}-label`}
       onClick={onToggle}
-      className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 ${
-        enabled ? "bg-blue-600" : "bg-gray-300 dark:bg-gray-600"
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 ${
+        enabled ? "bg-blue-600" : "bg-gray-400 dark:bg-gray-600"
       }`}
     >
       <span

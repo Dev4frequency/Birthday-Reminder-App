@@ -11,13 +11,21 @@ import {
   Camera,
 } from "lucide-react";
 
+import { useAuth } from "../context/useAuth.js";
+
 const BirthdayModal = ({ birthday, onSave, onClose }) => {
+  const { user } = useAuth();
+  // Whatever the user chose in Settings. There were previously two different
+  // hardcoded defaults in this one file — 2 here and 7 in the edit branch — so
+  // the notice period a new birthday got depended on which code path set it.
+  const defaultNotice = user?.defaultNotifyBeforeDays ?? 1;
+
   const [formData, setFormData] = useState({
     name: "",
     birthdate: "",
     relation: "",
     note: "",
-    notifyBeforeDays: 2, // Default reminder 2 days before
+    notifyBeforeDays: defaultNotice,
     avatar: null,
   });
 
@@ -25,7 +33,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Load birthday data when editing
+  // Load birthday data when editing; seed from the user's default when adding.
   useEffect(() => {
     if (birthday) {
       setFormData({
@@ -33,12 +41,19 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
         birthdate: birthday.birthdate?.split("T")[0] || "",
         relation: birthday.relation || "",
         note: birthday.note || "",
-        notifyBeforeDays: birthday.notifyBeforeDays ?? 7,
+        notifyBeforeDays: birthday.notifyBeforeDays ?? defaultNotice,
         avatar: birthday.imageUrl || null,
       });
       setPreviewUrl(birthday.imageUrl || null);
+    } else {
+      // Also runs when the profile loads a moment after the modal opens, which
+      // is why the default is applied here rather than only in useState.
+      setFormData((previous) => ({
+        ...previous,
+        notifyBeforeDays: defaultNotice,
+      }));
     }
-  }, [birthday]);
+  }, [birthday, defaultNotice]);
 
   // Handle input changes
   const handleChange = (e) => {
