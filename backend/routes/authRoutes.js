@@ -13,7 +13,7 @@ import {
 import authMiddleware from "../middlewares/authMiddleware.js";
 import {
   deleteAccount,
-  setNotifications,
+  updateSettings,
   unsubscribe,
 } from "../controllers/accountController.js";
 
@@ -108,7 +108,7 @@ const accountLimiter = rateLimit({
 
 router.get("/me", authMiddleware, accountLimiter, getMe);
 router.delete("/me", authMiddleware, accountLimiter, deleteAccount);
-router.post("/notifications", authMiddleware, accountLimiter, setNotifications);
+router.put("/settings", authMiddleware, accountLimiter, updateSettings);
 router.put("/dob", authMiddleware, accountLimiter, updateDob);
 
 export default router;

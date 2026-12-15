@@ -196,8 +196,10 @@ emailed — and if the only way out is a forgotten password, people press
 this product mails through.
 
 Unsubscribed accounts are excluded by the query itself, not filtered later.
-Re-subscribing (`POST /api/users/notifications`) rotates the token, so an old
-email in the archive can't silently switch reminders off again months later.
+Re-subscribing (`PUT /api/users/settings`) rotates the token, so an old email
+in the archive can't silently switch reminders off again months later. The
+token is never returned by `GET /api/users/me` — it authorises an action on its
+own, so it lives only in the link inside an email.
 
 `DELETE /api/users/me` removes the account, its birthdays and its uploaded
 photos together. Without it, erasure requests were not implementable: deleting

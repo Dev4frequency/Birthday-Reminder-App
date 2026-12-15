@@ -1,3 +1,5 @@
+import { randomBytes } from "node:crypto";
+
 import UserModel from "../models/User.js";
 import Birthday from "../models/Birthday.js";
 import cloudinary, { isCloudinaryConfigured } from "../utils/cloudinary.js";
@@ -73,33 +75,67 @@ export const unsubscribe = async (req, res) => {
 };
 
 /**
- * @desc   Turn reminder emails back on
- * @route  POST /api/users/notifications
+ * @desc   Save the signed-in user's reminder preferences
+ * @route  PUT /api/users/settings
  * @access Private
+ *
+ * Every field is optional and only applied when present, so the Settings page
+ * can send just what changed and a future field can be added without the
+ * client having to send the whole object back.
+ *
+ * Validation runs through the schema rather than by hand: `runValidators` with
+ * `new: true` means the bounds declared on the model are the only definition of
+ * what a valid preference is, and a bad value is rejected with the model's own
+ * wording instead of a second, drifting copy of the rules living here.
  */
-export const setNotifications = async (req, res) => {
+export const updateSettings = async (req, res) => {
   try {
-    const { enabled } = req.body;
+    const { notificationsEnabled, defaultNotifyBeforeDays } = req.body ?? {};
+    const update = {};
 
-    if (typeof enabled !== "boolean") {
-      return res
-        .status(400)
-        .json({ success: false, message: "`enabled` must be true or false." });
+    if (notificationsEnabled !== undefined) {
+      if (typeof notificationsEnabled !== "boolean") {
+        return res.status(400).json({
+          success: false,
+          message: "Reminder emails must be either on or off.",
+        });
+      }
+      update.notificationsEnabled = notificationsEnabled;
+
+      // Re-subscribing retires the old unsubscribe link. Without this, a stale
+      // email in the archive could silently switch reminders off again months
+      // later, and the user would have no idea why they stopped.
+      if (notificationsEnabled) {
+        update.unsubscribeToken = randomBytes(32).toString("hex");
+      }
     }
 
-    const update = { notificationsEnabled: enabled };
+    if (defaultNotifyBeforeDays !== undefined) {
+      // Rejected here rather than passed on, because Mongoose casts "" and null
+      // to 0 and would store "no notice at all" as though it were asked for.
+      if (
+        defaultNotifyBeforeDays === "" ||
+        defaultNotifyBeforeDays === null ||
+        Number.isNaN(Number(defaultNotifyBeforeDays))
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Enter how many days' notice you'd like.",
+        });
+      }
+      update.defaultNotifyBeforeDays = Number(defaultNotifyBeforeDays);
+    }
 
-    // Re-subscribing retires the old unsubscribe link. Without this, a stale
-    // email in the archive could silently switch reminders off again months
-    // later, and the user would have no idea why they stopped.
-    if (enabled) {
-      const { randomBytes } = await import("node:crypto");
-      update.unsubscribeToken = randomBytes(32).toString("hex");
+    if (Object.keys(update).length === 0) {
+      return res
+        .status(400)
+        .json({ success: false, message: "There was nothing to save." });
     }
 
     const user = await UserModel.findByIdAndUpdate(req.user.id, update, {
       new: true,
-      select: "notificationsEnabled",
+      runValidators: true,
+      select: "notificationsEnabled defaultNotifyBeforeDays",
     });
 
     if (!user) {
@@ -108,7 +144,11 @@ export const setNotifications = async (req, res) => {
 
     return res.status(200).json({
       success: true,
-      notificationsEnabled: user.notificationsEnabled,
+      message: "Your preferences have been saved.",
+      settings: {
+        notificationsEnabled: user.notificationsEnabled,
+        defaultNotifyBeforeDays: user.defaultNotifyBeforeDays,
+      },
     });
   } catch (error) {
     return respondToError(res, error, "Couldn't update your preferences.");

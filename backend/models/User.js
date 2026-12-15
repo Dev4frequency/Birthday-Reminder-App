@@ -89,6 +89,26 @@ const userSchema = new mongoose.Schema(
       default: true,
     },
     /**
+     * How many days' notice to put on a *newly added* birthday.
+     *
+     * The lead time itself belongs to each birthday — you want a week's notice
+     * for your mother and a day for a colleague — so this is only the starting
+     * value the add form is pre-filled with. Settings previously showed a
+     * "remind me N days before" control that looked global and wrote nowhere,
+     * which is the kind of control that teaches people not to trust the page.
+     * Existing birthdays are deliberately untouched when this changes.
+     */
+    defaultNotifyBeforeDays: {
+      type: Number,
+      default: 1,
+      min: [0, "Reminder lead time can't be negative."],
+      max: [365, "Reminder lead time can't be more than 365 days."],
+      validate: {
+        validator: Number.isInteger,
+        message: "Reminder lead time must be a whole number of days.",
+      },
+    },
+    /**
      * Lets the unsubscribe link in an email work without signing in — nobody
      * logs in to stop being emailed. Random, per-account, and regenerated if
      * the user turns notifications back on, so an old link can't silently
