@@ -2,18 +2,15 @@ import { useRef, useState, useEffect } from "react";
 import { useAuth } from "../context/useAuth.js";
 import { useTheme } from "../hooks/useTheme.js";
 import { LogOut, Moon, Sun, Gift, Cake } from "lucide-react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
 const Header = () => {
-  const { user, loadingUser } = useAuth();
+  const { user, loadingUser, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const [profileOpen, setProfileOpen] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const profileRef = useRef(null);
   const navigate = useNavigate();
-
-  const location = useLocation();
-  const isHomePage = location.pathname === "/home";
 
   // Handles closing the profile dropdown when clicking outside of it
   useEffect(() => {
@@ -35,22 +32,30 @@ const Header = () => {
     };
   }, [profileOpen]);
 
-  // Logout
-  const handleLogout = async () => {
+  /**
+   * Logout
+   *
+   * Two things were wrong. It cleared the token directly and never called the
+   * context's `logout()`, so React still held the signed-out user — their name
+   * and avatar stayed in this header until something forced a remount. And it
+   * waited a second before navigating, for nothing: there is no request to
+   * await here, so the delay was a second of a spinner over a session that had
+   * already ended.
+   */
+  const handleLogout = () => {
     setIsLoggingOut(true);
-    localStorage.removeItem("token");
-    setTimeout(() => {
-      navigate("/login");
-      setIsLoggingOut(false);
-    }, 1000);
+    logout();
+    // `replace` so Back doesn't return to a page this session can no longer see.
+    navigate("/login", { replace: true });
   };
 
   return (
     <nav className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50 transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
-          {/* Logo Section */}
-          <a href={isHomePage ? "#" : "/home"}>
+          {/* Logo Section — `Link` rather than `<a href>`, which threw away the
+              whole SPA and reloaded the app from the server on every click. */}
+          <Link to="/home" aria-label="Frequency home">
             <div className="flex items-center space-x-3 cursor-pointer">
               <div className="w-8 h-8 bg-blue-600 dark:bg-blue-500 rounded-lg flex items-center justify-center">
                 <Gift className="w-4 h-4 text-white" />
@@ -64,7 +69,7 @@ const Header = () => {
                 </span>
               </div>
             </div>
-          </a>
+          </Link>
 
           {/* Actions Section */}
           <div className="flex items-center space-x-3">
@@ -125,20 +130,22 @@ const Header = () => {
 
                   {/* Profile Actions */}
                   <div className="p-2 space-y-1">
-                    {/* All Birthdays Navigation */}
-                    <a
-                      href="/birthdays"
+                    {/* Also `Link`: these reloaded the entire application just
+                        to move between two routes it already had loaded. */}
+                    <Link
+                      to="/birthdays"
+                      onClick={() => setProfileOpen(false)}
                       className="block w-full text-start px-3 ps-6 py-2 text-sm font-normal text-gray-700 dark:text-gray-300 hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-gray-700 rounded-md transition-colors"
                     >
                       All Birthdays
-                    </a>
-                    {/* Settings Navigation */}
-                    <a
-                      href="/settings"
+                    </Link>
+                    <Link
+                      to="/settings"
+                      onClick={() => setProfileOpen(false)}
                       className="block w-full text-start  px-3 py-2 ps-6 text-sm font-normal text-gray-700 dark:text-gray-300 hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-gray-700 rounded-md transition-colors"
                     >
                       Settings
-                    </a>
+                    </Link>
                     <hr className="border-t border-gray-300 dark:border-gray-700" />
                     <button
                       onClick={handleLogout}
