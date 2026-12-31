@@ -8,6 +8,43 @@ const storage = multer.memoryStorage();
 
 export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024; // 5 MB
 
+/**
+ * What the file actually is, read from its first bytes.
+ *
+ * `file.mimetype` is the `Content-Type` the *client* wrote on the multipart
+ * part. It is a claim, not a fact, and the type filter below believed it — so
+ * anything at all could be uploaded by labelling it `image/png`.
+ *
+ * The practical risk here was bounded (nothing is written to disk, nothing is
+ * executed, and `image/svg+xml` is not allowed, which closes the usual stored
+ * XSS route), but the check cost almost nothing to make real, and the bytes
+ * cannot lie the way a header can.
+ */
+const MAGIC_NUMBERS = [
+  { mime: "image/jpeg", bytes: [0xff, 0xd8, 0xff] },
+  { mime: "image/png", bytes: [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] },
+  { mime: "image/gif", bytes: [0x47, 0x49, 0x46, 0x38] }, // GIF8
+];
+
+export const sniffImageType = (buffer) => {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;
+
+  for (const { mime, bytes } of MAGIC_NUMBERS) {
+    if (bytes.every((byte, i) => buffer[i] === byte)) return mime;
+  }
+
+  // WebP is a RIFF container: "RIFF" .... "WEBP". The four length bytes in
+  // between are why this one cannot be a simple prefix match.
+  if (
+    buffer.toString("ascii", 0, 4) === "RIFF" &&
+    buffer.toString("ascii", 8, 12) === "WEBP"
+  ) {
+    return "image/webp";
+  }
+
+  return null;
+};
+
 const ALLOWED_MIME_TYPES = new Set([
   "image/jpeg",
   "image/png",

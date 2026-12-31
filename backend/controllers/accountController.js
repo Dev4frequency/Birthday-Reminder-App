@@ -5,6 +5,8 @@ import Birthday from "../models/Birthday.js";
 import cloudinary, { isCloudinaryConfigured } from "../utils/cloudinary.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 import { respondToError } from "../utils/httpErrors.js";
+// Shared rather than reimplemented: one definition of a usable password.
+import { describePasswordProblem } from "./authController.js";
 
 /**
  * A plain page, because this is opened from an email client by someone who is
@@ -180,6 +182,49 @@ export const updateSettings = async (req, res) => {
  */
 export const deleteAccount = async (req, res) => {
   try {
+    /**
+     * Prove it is really them before destroying everything.
+     *
+     * A bearer token was the only thing required, and this app's tokens last
+     * seven days and live in `localStorage` — so one copied token was a
+     * permanent, irreversible data-destruction primitive. Re-authentication is
+     * the standard control for an action that cannot be undone: it asks for
+     * something the token alone does not carry.
+     *
+     * A Google-only account has no password to re-enter, and inventing a
+     * second credential for it would be worse than the gap. Those accounts are
+     * asked to confirm by typing their email address instead — weaker, but it
+     * is a deliberate act that a stolen token cannot perform on its own, and
+     * the frontend already asks the user to type DELETE for the same reason.
+     */
+    const account = await UserModel.findById(req.user.id).select("+password email");
+    if (!account) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    const { password, confirmEmail } = req.body ?? {};
+
+    if (account.password) {
+      if (typeof password !== "string" || !password) {
+        return res.status(400).json({
+          success: false,
+          message: "Enter your password to confirm.",
+        });
+      }
+      if (!(await account.comparePassword(password))) {
+        return res
+          .status(401)
+          .json({ success: false, message: "That password isn't right." });
+      }
+    } else if (
+      String(confirmEmail || "").trim().toLowerCase() !== account.email
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Type your email address to confirm.",
+      });
+    }
+
     const birthdays = await Birthday.find(
       { userId: req.user.id },
       "cloudinaryId"
@@ -256,5 +301,110 @@ export const deleteAccount = async (req, res) => {
     });
   } catch (error) {
     return respondToError(res, error, "Couldn't delete your account.");
+  }
+};
+
+/**
+ * @desc   End every session this account has, on every device
+ * @route  POST /api/users/sign-out-all
+ * @access Private
+ *
+ * Named for what it does. Signing out of *one* device would need a per-token
+ * identifier and a denylist, and promising that while delivering this would be
+ * worse than not offering it — so this is the blunt instrument, clearly
+ * labelled: it ends this session too, and the user signs back in.
+ *
+ * The case it exists for is a token copied from a shared or lost machine.
+ * Until now the only way to invalidate one was to change the password.
+ */
+export const signOutEverywhere = async (req, res) => {
+  try {
+    const user = await UserModel.findByIdAndUpdate(
+      req.user.id,
+      { $set: { sessionsValidFrom: new Date() } },
+      { returnDocument: "after", select: "_id" }
+    );
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Signed out everywhere. You'll need to sign in again.",
+    });
+  } catch (error) {
+    return respondToError(res, error, "Couldn't sign you out.");
+  }
+};
+
+/**
+ * @desc   Change the password of the signed-in account
+ * @route  PUT /api/users/password
+ * @access Private
+ *
+ * There was no way to do this at all. Somebody who knew their password and
+ * wanted to change it — because it had been shared, or seen, or reused — had
+ * to go through the forgotten-password flow and wait for an email, which is an
+ * absurd thing to ask of a person who remembers their password perfectly well.
+ */
+export const changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body ?? {};
+
+    const user = await UserModel.findById(req.user.id).select("+password");
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    // A Google-only account has no password to replace, and inventing one here
+    // would quietly add a second way into an account whose owner chose one.
+    if (!user.password) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This account signs in with Google, so it doesn't have a password to change.",
+      });
+    }
+
+    // The current password is required even though the caller is already
+    // authenticated: the whole point is that the token might not be theirs.
+    if (typeof currentPassword !== "string" || !currentPassword) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter your current password.",
+      });
+    }
+
+    if (!(await user.comparePassword(currentPassword))) {
+      return res
+        .status(401)
+        .json({ success: false, message: "That current password isn't right." });
+    }
+
+    const problem = describePasswordProblem(newPassword);
+    if (problem) {
+      return res.status(400).json({ success: false, message: problem });
+    }
+
+    if (await user.comparePassword(newPassword)) {
+      return res.status(400).json({
+        success: false,
+        message: "That's the password you already have.",
+      });
+    }
+
+    // The pre-save hook hashes it and stamps `passwordChangedAt`, which is what
+    // ends every other session — including the stolen one this exists for.
+    user.password = newPassword;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message:
+        "Password changed. Everywhere else you were signed in has been signed out.",
+    });
+  } catch (error) {
+    return respondToError(res, error, "Couldn't change your password.");
   }
 };

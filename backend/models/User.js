@@ -181,6 +181,21 @@ const userSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    /**
+     * The moment every existing session was deliberately ended.
+     *
+     * Signing out was client-side only — `localStorage.removeItem` — so a token
+     * copied from a shared machine stayed valid for the rest of its seven days
+     * no matter what the user did about it, unless they changed their password.
+     *
+     * Per-device revocation would need a `jti` denylist or a session
+     * collection; this is deliberately the blunter thing, and the endpoint is
+     * named for what it actually does rather than implying more.
+     */
+    sessionsValidFrom: {
+      type: Date,
+      default: null,
+    },
     // Password reset stores only a SHA-256 hash of the token. The raw token
     // exists solely in the emailed link, so a dump of this collection can't be
     // used to take over accounts.

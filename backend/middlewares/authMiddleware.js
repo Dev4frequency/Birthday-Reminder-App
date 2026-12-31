@@ -30,7 +30,7 @@ const authMiddleware = async (req, res, next) => {
     // — including `unsubscribeToken`, a credential — into memory on every call
     // to every endpoint, to use an id, an email and a name.
     const user = await User.findById(decoded.userId).select(
-      "email name passwordChangedAt"
+      "email name passwordChangedAt sessionsValidFrom"
     );
 
     if (!user) {
@@ -40,16 +40,27 @@ const authMiddleware = async (req, res, next) => {
       });
     }
 
-    // Resetting a password has to end sessions on every other device,
-    // otherwise a stolen token keeps working after the victim locks the
-    // attacker out.
-    if (
-      user.passwordChangedAt &&
-      decoded.iat * 1000 + ISSUED_AT_SKEW_MS < user.passwordChangedAt.getTime()
-    ) {
+    /**
+     * Two things end a session, and the later of them wins.
+     *
+     * `passwordChangedAt` covers a reset or a change — a stolen token must
+     * stop working the moment the victim locks the attacker out. Alone it was
+     * the *only* revocation there was, which meant "sign me out of everywhere"
+     * had no answer except "change your password".
+     *
+     * `sessionsValidFrom` is that answer. It is set deliberately, by a user who
+     * has decided their sessions should end, and it does not touch their
+     * credentials.
+     */
+    const revokedAt = Math.max(
+      user.passwordChangedAt?.getTime() ?? 0,
+      user.sessionsValidFrom?.getTime() ?? 0
+    );
+
+    if (revokedAt && decoded.iat * 1000 + ISSUED_AT_SKEW_MS < revokedAt) {
       return res.status(401).json({
         success: false,
-        message: "Unauthorized: Password was changed. Please sign in again.",
+        message: "Unauthorized: this session has ended. Please sign in again.",
       });
     }
 

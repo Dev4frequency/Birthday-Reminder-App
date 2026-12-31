@@ -53,6 +53,12 @@ const Settings = () => {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteConfirmation, setDeleteConfirmation] = useState("");
+  // Re-authentication, required by the server before it will destroy anything.
+  // A Google-only account has no password, so it confirms with its address.
+  const [deletePassword, setDeletePassword] = useState("");
+  // Reported by the server: a Google-linked account may or may not have a
+  // password, and the client has no way to tell on its own.
+  const hasPassword = Boolean(user?.hasPassword);
 
   useEffect(() => {
     if (!user) return;
@@ -144,7 +150,9 @@ const Settings = () => {
   const handleDelete = async () => {
     try {
       setDeleting(true);
-      await deleteAccount();
+      await deleteAccount(
+        hasPassword ? { password: deletePassword } : { confirmEmail: user.email }
+      );
       // Clear the session before navigating: the token now refers to an account
       // that no longer exists, and leaving it in place sends the next request
       // into a 401 and an "expired session" message that blames the user.
@@ -359,11 +367,39 @@ const Settings = () => {
                     }
                     className="w-full sm:w-56 px-3 py-2 text-sm bg-white dark:bg-surface-800 text-gray-900 dark:text-white border border-red-400 dark:border-red-600 rounded-md focus:ring-2 focus:ring-red-500 focus:outline-none"
                   />
+
+                  {/* Typing DELETE proves intent; the password proves identity.
+                      They are not the same thing, and only the second one stops
+                      a stolen token. */}
+                  {hasPassword && (
+                    <>
+                      <label
+                        htmlFor="delete-password"
+                        className="block text-sm font-medium text-red-800 dark:text-red-300"
+                      >
+                        Enter your password
+                      </label>
+                      <input
+                        id="delete-password"
+                        type="password"
+                        autoComplete="current-password"
+                        value={deletePassword}
+                        onChange={(event) =>
+                          setDeletePassword(event.target.value)
+                        }
+                        className="w-full sm:w-56 px-3 py-2 text-sm bg-white dark:bg-surface-800 text-gray-900 dark:text-white border border-red-400 dark:border-red-600 rounded-md focus:ring-2 focus:ring-red-500 focus:outline-none"
+                      />
+                    </>
+                  )}
                   <div className="flex flex-wrap gap-3">
                     <button
                       type="button"
                       onClick={handleDelete}
-                      disabled={deleteConfirmation !== "DELETE" || deleting}
+                      disabled={
+                        deleteConfirmation !== "DELETE" ||
+                        (hasPassword && !deletePassword) ||
+                        deleting
+                      }
                       className="flex items-center space-x-2 px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm rounded-md font-medium transition disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       {deleting && (

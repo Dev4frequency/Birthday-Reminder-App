@@ -47,8 +47,14 @@ const DUMMY_HASH = bcrypt.hashSync("frequency-dummy-password", 10);
 const compareAgainstDummyHash = () =>
   bcrypt.compare("frequency-dummy-password-x", DUMMY_HASH).catch(() => false);
 
-/** The one place that decides whether a password is usable. Null when it is. */
-const describePasswordProblem = (password) => {
+/**
+ * The one place that decides whether a password is usable. Null when it is.
+ *
+ * Exported so `changePassword` applies the identical rule. A second copy there
+ * would drift the first time either is touched, and the failure would be
+ * silent: a password the signup form refuses but the change form accepts.
+ */
+export const describePasswordProblem = (password) => {
   // A JSON number has no `length`, so `password.length < 8` was false and the
   // value reached bcrypt, which rejects non-strings — a 400 turning into a 500.
   if (typeof password !== "string") return "Password must be text.";
@@ -130,6 +136,11 @@ const authPayload = (user) => ({
     email: user.email,
     dob: user.dob,
     hasGoogleAuth: Boolean(user.googleId),
+    // Whether there is a password to re-enter. A Google-linked account may or
+    // may not have one, and the client cannot work that out for itself — it
+    // decides from this whether to ask for a password before deleting, and
+    // whether to offer "change password" at all.
+    hasPassword: Boolean(user.password),
     emailVerified: Boolean(user.emailVerified),
   },
 });
@@ -630,8 +641,10 @@ export const resetPassword = async (req, res) => {
  */
 export const getMe = async (req, res) => {
   try {
+    // `+password` only so its *presence* can be reported; the value is deleted
+    // from the object below and never leaves this function.
     const user = await UserModel.findById(req.user.id).select(
-      SAFE_USER_PROJECTION
+      `${SAFE_USER_PROJECTION} +password`
     );
 
     if (!user) {
@@ -640,7 +653,11 @@ export const getMe = async (req, res) => {
         .json({ success: false, message: "User not found" });
     }
 
-    res.status(200).json({ success: true, user });
+    const profile = user.toObject();
+    profile.hasPassword = Boolean(profile.password);
+    delete profile.password;
+
+    res.status(200).json({ success: true, user: profile });
   } catch (error) {
     console.error("Error fetching profile:", error);
     res.status(500).json({ success: false, message: "Server error" });

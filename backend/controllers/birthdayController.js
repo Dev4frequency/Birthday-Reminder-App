@@ -2,6 +2,7 @@
 import Birthday from "../models/Birthday.js";
 import cloudinary, { isCloudinaryConfigured } from "../utils/cloudinary.js";
 import { isValidId, respondToError } from "../utils/httpErrors.js";
+import { sniffImageType } from "../middlewares/multer.js";
 
 /** So a name containing regex metacharacters matches itself, not a pattern. */
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -90,6 +91,17 @@ const uploadToCloudinary = (fileBuffer) => {
  */
 const tryUploadPhoto = async (file) => {
   if (!file) return { uploaded: false };
+
+  // Checked here rather than in the multer filter, because the filter runs
+  // before any bytes have arrived — it only ever sees the client's own claim
+  // about what it is sending.
+  const actualType = sniffImageType(file.buffer);
+  if (!actualType) {
+    return {
+      uploaded: false,
+      warning: "That file isn't an image we recognise, so it wasn't attached.",
+    };
+  }
 
   if (!isCloudinaryConfigured()) {
     console.warn(

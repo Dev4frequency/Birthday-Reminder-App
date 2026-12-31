@@ -35,9 +35,19 @@ export const updateSettings = async (settings) => {
 };
 
 /** Permanently delete the signed-in account, its birthdays and its photos. */
-export const deleteAccount = async () => {
+/**
+ * Deleting an account now requires proof beyond the session token, because a
+ * bearer token alone was enough to destroy everything irreversibly — and this
+ * app's tokens last a week and sit in `localStorage`.
+ *
+ * `credentials` is `{ password }` for a password account, or `{ confirmEmail }`
+ * for one that only signs in with Google and so has no password to re-enter.
+ */
+export const deleteAccount = async (credentials = {}) => {
   try {
-    const res = await API.delete("/users/me");
+    // DELETE with a body: axios needs it under `data`, which is the kind of
+    // thing that silently sends nothing if you pass it like a POST.
+    const res = await API.delete("/users/me", { data: credentials });
     return res.data;
   } catch (error) {
     throw new Error(

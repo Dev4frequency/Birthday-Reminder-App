@@ -17,6 +17,8 @@ import {
   deleteAccount,
   updateSettings,
   unsubscribe,
+  signOutEverywhere,
+  changePassword,
 } from "../controllers/accountController.js";
 
 const router = express.Router();
@@ -129,5 +131,13 @@ router.get("/me", authMiddleware, accountLimiter, getMe);
 router.delete("/me", authMiddleware, accountLimiter, deleteAccount);
 router.put("/settings", authMiddleware, accountLimiter, updateSettings);
 router.put("/dob", authMiddleware, accountLimiter, updateDob);
+
+// Ending every session is cheap and idempotent, so it sits under the ordinary
+// account limiter rather than the tighter auth one.
+router.post("/sign-out-all", authMiddleware, accountLimiter, signOutEverywhere);
+
+// `authLimiter` rather than `accountLimiter`: this verifies a password, so it
+// is a brute-force target in the same way sign-in is, even behind a token.
+router.put("/password", authMiddleware, authLimiter, changePassword);
 
 export default router;
