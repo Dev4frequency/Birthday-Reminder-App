@@ -110,14 +110,24 @@ const userSchema = new mongoose.Schema(
     },
     /**
      * Lets the unsubscribe link in an email work without signing in — nobody
-     * logs in to stop being emailed. Random, per-account, and regenerated if
-     * the user turns notifications back on, so an old link can't silently
-     * re-disable them later.
+     * logs in to stop being emailed. Random, per-account, and rotated whenever
+     * it is used or reminders are turned back on, so an old link can neither be
+     * replayed nor silently re-disable them later.
+     *
+     * `select: false` because this is a credential, not a profile field: it
+     * disables someone's reminders with **no authentication at all**. It leaked
+     * twice from hand-written projections — fixed in `getMe` on 15 Dec, still
+     * live in `updateDob` until today — because the defence was a `-field`
+     * string repeated per handler, and the next handler someone writes starts
+     * out wrong. Excluding it here inverts that: a query has to ask for it
+     * on purpose. The one caller that legitimately needs it does
+     * (`jobs/cronJob.js`), and a test asserts no response carries it.
      */
     unsubscribeToken: {
       type: String,
       default: () => crypto.randomBytes(32).toString("hex"),
       index: true,
+      select: false,
     },
     // When the password last changed. Tokens issued before this moment are
     // refused, so resetting a password signs out every other device.

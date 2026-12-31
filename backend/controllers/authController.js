@@ -19,6 +19,23 @@ const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_BYTES = 72; // bcrypt ignores anything beyond this.
 
 /**
+ * The one definition of what a profile response may not contain.
+ *
+ * This used to be a string typed out again in every handler that returns a
+ * user, and the copies drifted: `getMe` excluded `unsubscribeToken` while
+ * `updateDob` did not, so the same credential leak was fixed in one place and
+ * left live in the other for a fortnight. One constant means a new handler
+ * cannot start out wrong, and changing the rule changes it everywhere.
+ *
+ * `password`, `resetTokenHash`, `resetTokenExpiresAt` and `unsubscribeToken`
+ * are `select: false` on the model and so are already absent — they are not
+ * listed here, because repeating them would imply this string is what protects
+ * them, and a future handler that forgot the string would still be safe.
+ */
+const SAFE_USER_PROJECTION =
+  "-googleId -__v -passwordChangedAt -reminderSentOn";
+
+/**
  * A real bcrypt comparison against a throwaway hash.
  *
  * Used on every failed sign-in path so that "no such account", "wrong
@@ -499,14 +516,8 @@ export const resetPassword = async (req, res) => {
  */
 export const getMe = async (req, res) => {
   try {
-    // password is select:false; googleId is an internal identifier.
-    //
-    // unsubscribeToken is excluded deliberately: it switches reminders off with
-    // no login at all, so it belongs in exactly one place — the link inside an
-    // email. Returning it here put a standing credential into localStorage,
-    // devtools, and any frontend error report that serialises the profile.
     const user = await UserModel.findById(req.user.id).select(
-      "-googleId -__v -passwordChangedAt -reminderSentOn -unsubscribeToken"
+      SAFE_USER_PROJECTION
     );
 
     if (!user) {
@@ -543,7 +554,15 @@ export const updateDob = async (req, res) => {
     const updatedUser = await UserModel.findByIdAndUpdate(
       req.user.id,
       { dob: dobResult.value },
-      { new: true, select: "-googleId -__v -passwordChangedAt -reminderSentOn" }
+      {
+        returnDocument: "after",
+        // Every other update on this model validates; this one did not, so a
+        // value the schema would refuse could still be written here. The
+        // `parseDob` guard above covers today's cases, but the model is meant
+        // to be the last word on what is storable.
+        runValidators: true,
+        select: SAFE_USER_PROJECTION,
+      }
     );
 
     if (!updatedUser) {

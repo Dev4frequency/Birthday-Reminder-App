@@ -287,15 +287,18 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     // the bottleneck, store a UTC send-minute alongside the zone and index it.
     // `notificationsEnabled` is part of the query, not a later filter: an
     // unsubscribed account should never even be considered.
-    // `notificationsEnabled` is part of the query, not a later filter: an
-    // unsubscribed account should never even be considered.
     //
     // The hour has to be worked out in JS because "has it reached 9am where
     // they live" depends on the zone's current daylight-saving state, which is
     // not a value we can index.
+    //
+    // `+unsubscribeToken` is required, not decorative: the field is
+    // `select: false` on the model because it is a credential, so this is the
+    // one place in the codebase that opts into reading it — to put the
+    // unsubscribe link in the email it belongs in.
     const allUsers = await User.find(
       { notificationsEnabled: { $ne: false } },
-      "name email timeZone reminderHour unsubscribeToken"
+      "name email timeZone reminderHour +unsubscribeToken"
     ).lean();
 
     const candidates = usersDueNow(allUsers, now, force);
