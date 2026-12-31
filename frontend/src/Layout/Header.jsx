@@ -1,7 +1,7 @@
 import { useRef, useState, useEffect } from "react";
 import { useAuth } from "../context/useAuth.js";
 import { useTheme } from "../hooks/useTheme.js";
-import { LogOut, Moon, Sun, Gift, Cake } from "lucide-react";
+import { LogOut, Moon, Sun, Gift } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 
 const Header = () => {

@@ -46,44 +46,12 @@
   }
 }
 
-@keyframes pulse-glow {
-  0%, 100% {
-    opacity: 0.6;
-    filter: drop-shadow(0 0 15px rgba(139, 92, 246, 0.4));
-  }
-  50% {
-    opacity: 1;
-    filter: drop-shadow(0 0 30px rgba(139, 92, 246, 0.8)) drop-shadow(0 0 15px rgba(59, 130, 246, 0.6));
-  }
-}
-
-@keyframes slow-rotate {
-  0% {
-    transform: rotate(0deg);
-  }
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-@keyframes slide-up {
-  from {
-    opacity: 0;
-    transform: translateY(15px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 /* --- SPACE DECORATIVE CLASSES --- */
 .space-container {
   position: relative;
   background: radial-gradient(circle at 50% 50%, #0e051a 0%, #05030d 60%, #010103 100%);
   overflow-x: hidden;
   color: #f3f4f6;
-  min-h-screen: 100vh;
 }
 
 /* Cosmic grid overlay */
@@ -154,17 +122,6 @@
 /* Glowing text / buttons */
 .text-neon-glow {
   text-shadow: 0 0 10px rgba(168, 85, 247, 0.5), 0 0 20px rgba(59, 130, 246, 0.3);
-}
-
-.btn-space-glow {
-  background: linear-gradient(135deg, #7c3aed 0%, #2563eb 100%);
-  box-shadow: 0 0 15px rgba(124, 58, 237, 0.4);
-  transition: all 0.3s ease;
-}
-
-.btn-space-glow:hover {
-  box-shadow: 0 0 25px rgba(124, 58, 237, 0.7), 0 0 10px rgba(37, 99, 235, 0.5);
-  transform: scale(1.02);
 }
 
 /* Custom scrollbars */

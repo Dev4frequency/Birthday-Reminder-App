@@ -3,7 +3,6 @@ import {
   X,
   User,
   Upload,
-  Trash2,
   Bell,
   Calendar,
   Heart,

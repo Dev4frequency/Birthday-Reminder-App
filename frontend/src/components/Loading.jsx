@@ -1,6 +1,3 @@
-import React from "react";
-import { Gift, Cake, PartyPopper, Heart } from "lucide-react";
-
 const Loading = () => {
   return (
     <div className="fixed inset-0 flex flex-col items-center justify-center bg-gray-50 dark:bg-gray-900 z-50">

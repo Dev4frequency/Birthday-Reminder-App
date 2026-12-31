@@ -5,7 +5,6 @@ import {
   Trash2,
   Search,
   XCircle,
-  Filter,
   Calendar,
   User,
   Gift,
