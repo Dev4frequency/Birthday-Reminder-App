@@ -8,6 +8,8 @@ import {
   updateDob,
   forgotPassword,
   resetPassword,
+  verifyEmail,
+  resendVerification,
 } from "../controllers/authController.js";
 
 import authMiddleware from "../middlewares/authMiddleware.js";
@@ -73,6 +75,23 @@ router.post("/login", authLimiter, login);
 router.post("/google-login", authLimiter, googleLogin);
 router.post("/forgot-password", forgotPasswordLimiter, forgotPassword);
 router.post("/reset-password/:token", authLimiter, resetPassword);
+
+/**
+ * Confirming an address is public, because the token in the path *is* the
+ * proof — the person following it is reading the inbox we sent it to, which is
+ * exactly the thing being established. Rate-limited like the other token
+ * endpoints so the hash space cannot be swept.
+ */
+router.post("/verify-email/:token", authLimiter, verifyEmail);
+
+// Asking for another link emails an address, so it is capped as tightly as
+// forgot-password: otherwise it is a way to post mail to someone repeatedly.
+router.post(
+  "/resend-verification",
+  authMiddleware,
+  forgotPasswordLimiter,
+  resendVerification
+);
 
 /**
  * Public, because the token in the path is the authorisation — nobody signs in

@@ -296,8 +296,14 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
     // `select: false` on the model because it is a credential, so this is the
     // one place in the codebase that opts into reading it — to put the
     // unsubscribe link in the email it belongs in.
+    //
+    // `emailVerified` is part of the query for a reason beyond tidiness.
+    // Anyone could previously sign up as someone else's address, and this job
+    // would then post that stranger's inbox a reminder they never asked for —
+    // from our one sending account, which is how a domain's reputation is lost.
+    // An address nobody has confirmed gets no mail.
     const allUsers = await User.find(
-      { notificationsEnabled: { $ne: false } },
+      { notificationsEnabled: { $ne: false }, emailVerified: true },
       "name email timeZone reminderHour +unsubscribeToken"
     ).lean();
 

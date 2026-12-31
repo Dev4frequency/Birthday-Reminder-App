@@ -16,6 +16,12 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
       trim: true,
+      // Bounded for the same reason `Birthday.name` is: this value is
+      // interpolated into the heading of every reminder email and every
+      // password-reset email. Unbounded, a 50,000-character name had the whole
+      // message rejected by the mail provider — losing the reminders for every
+      // birthday batched into it, not just this account's.
+      maxlength: [80, "That name is too long (80 characters maximum)."],
     },
     dob: {
       type: Date,
@@ -30,6 +36,11 @@ const userSchema = new mongoose.Schema(
       unique: true,
       lowercase: true,
       trim: true,
+      // The format check lived only in the signup controller, so every other
+      // path that creates a user — Google sign-in among them — could write
+      // something that is not an address into the field we post mail to.
+      maxlength: [254, "That email address is too long."],
+      match: [/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Please enter a valid email address."],
     },
     // Not required: accounts created through Google sign-in have no password.
     // `select: false` keeps the hash out of every query unless asked for.
@@ -41,6 +52,37 @@ const userSchema = new mongoose.Schema(
     googleId: {
       type: String,
       default: null,
+    },
+    /**
+     * Whether this address has been proven to belong to whoever is using it.
+     *
+     * Nothing proved it before, and that was an account-takeover path rather
+     * than an inconvenience: anyone could sign up as `victim@example.com` with
+     * a password of their choosing, and when the real owner later signed in
+     * with Google the two were silently merged into one document — leaving the
+     * attacker's password working against the victim's data.
+     *
+     * Google sign-in sets this immediately, because Google has already proven
+     * it. A password signup has to follow the link in an email.
+     */
+    emailVerified: {
+      type: Boolean,
+      default: false,
+    },
+    // Only a SHA-256 hash is stored, exactly as for password resets: the raw
+    // token exists solely in the emailed link, so a dump of this collection
+    // cannot be used to verify someone else's address.
+    verifyTokenHash: {
+      type: String,
+      default: null,
+      select: false,
+      index: true,
+      sparse: true,
+    },
+    verifyTokenExpiresAt: {
+      type: Date,
+      default: null,
+      select: false,
     },
     // `yyyy-mm-dd` of the last reminder email. Informational only — the job
     // dedupes on each Birthday's own `lastNotifiedOn`, because one flag per

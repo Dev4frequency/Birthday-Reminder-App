@@ -9,6 +9,7 @@ import {
 } from "../utils/mailer.js";
 
 import { isValidTimeZone, normaliseTimeZone } from "../utils/timezone.js";
+import { respondToError } from "../utils/httpErrors.js";
 import { escapeHtml } from "../utils/escapeHtml.js";
 
 import { OAuth2Client } from "google-auth-library";
@@ -129,6 +130,7 @@ const authPayload = (user) => ({
     email: user.email,
     dob: user.dob,
     hasGoogleAuth: Boolean(user.googleId),
+    emailVerified: Boolean(user.emailVerified),
   },
 });
 
@@ -185,6 +187,12 @@ export const signup = async (req, res) => {
       timeZone: normaliseTimeZone(req.body.timeZone),
     });
 
+    // Deliberately not awaited for its result as a condition of success. The
+    // account is real either way; what an unverified address loses is mail,
+    // not access, and failing the signup because SMTP hiccuped would be a
+    // worse outcome than an unverified account the user can re-trigger.
+    await sendVerificationEmail(user).catch(() => false);
+
     return res.status(201).json(authPayload(user));
   } catch (error) {
     // Unique index race: two signups for the same email at once.
@@ -195,10 +203,17 @@ export const signup = async (req, res) => {
       });
     }
 
-    console.error("Signup error:", error);
-    return res
-      .status(500)
-      .json({ success: false, message: "Internal server error" });
+    /**
+     * A schema rejection is the caller's problem, not ours.
+     *
+     * This used to answer 500 for anything that was not a duplicate key, so the
+     * moment `User.name` grew a length limit a 5,000-character name became
+     * "Internal server error" — a message that tells the user nothing and
+     * invites them to try the identical request again. `respondToError` turns a
+     * ValidationError into a 400 carrying the model's own wording, which is the
+     * same treatment every birthday route already gives.
+     */
+    return respondToError(res, error, "Internal server error");
   }
 };
 
@@ -311,10 +326,13 @@ export const googleLogin = async (req, res) => {
 
     if (!user) {
       user = await UserModel.create({
-        name: name || email.split("@")[0],
+        name: (name || email.split("@")[0]).slice(0, 80),
         email: normaliseEmail(email),
         dob: null,
         googleId: sub,
+        // Google has already proven this address belongs to whoever just
+        // signed in; asking them to confirm it again would be theatre.
+        emailVerified: true,
         timeZone: normaliseTimeZone(req.body.timeZone),
       });
     } else {
@@ -330,9 +348,49 @@ export const googleLogin = async (req, res) => {
       }
 
       if (!user.googleId) {
-        // Existing password account signing in with the same Google email —
-        // link the two rather than creating a duplicate.
+        /**
+         * An existing password account on the same address.
+         *
+         * Linking the two unconditionally was an account-takeover path. Nobody
+         * had to prove they owned an address to sign up with it, so an attacker
+         * could register `victim@example.com`, wait, and the moment the real
+         * owner signed in with Google the two documents became one — with the
+         * attacker's password still on it, still working, now against the
+         * victim's data.
+         *
+         * Who is the real owner here is not ambiguous. Google has
+         * cryptographic proof of this address; an unverified password account
+         * has none. So the Google identity takes the account, and the
+         * unverified password is revoked in the same write.
+         *
+         * For the overwhelmingly common case — one person who signed up with a
+         * password, never got round to confirming, and later clicks "Sign in
+         * with Google" — this is seamless: it is their account either way, and
+         * they simply stop having a password they had never confirmed. For an
+         * attacker it is the end of their access.
+         *
+         * A password account that *is* verified is left alone: its owner has
+         * proven the address too, so the two are linked as before.
+         */
+        if (!user.emailVerified) {
+          console.warn(
+            `🔐 Google sign-in claimed unverified password account ${user._id}; password revoked.`
+          );
+          user.password = undefined;
+          // Every token minted for the old password is refused from here on:
+          // `authMiddleware` rejects anything issued before this moment.
+          user.passwordChangedAt = new Date();
+        }
+
         user.googleId = sub;
+        user.emailVerified = true;
+        user.verifyTokenHash = null;
+        user.verifyTokenExpiresAt = null;
+        await user.save();
+      } else if (!user.emailVerified) {
+        // Already linked, so Google has vouched for it before; keep the flag
+        // in step for accounts created before this field existed.
+        user.emailVerified = true;
         await user.save();
       }
       await rememberTimeZone(user, req.body.timeZone);
@@ -351,8 +409,64 @@ export const googleLogin = async (req, res) => {
 
 // Only the hash of a reset token is stored, so the token in the emailed link is
 // the single copy that can actually be used.
-const hashResetToken = (token) =>
+const hashToken = (token) =>
   crypto.createHash("sha256").update(String(token)).digest("hex");
+
+/** Kept as a named alias so the reset code below still reads as it did. */
+const hashResetToken = hashToken;
+
+const VERIFY_TTL_MS = 24 * 60 * 60 * 1000; // a day
+
+const verifyEmailHtml = (name, link) => `
+  <div style="font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; background-color:#f4f4f7; padding:20px;">
+    <div style="max-width:560px; margin:0 auto; background:#fff; border-radius:8px; overflow:hidden;">
+      <div style="background:#9333ea; color:#fff; padding:20px;">
+        <h1 style="margin:0; font-size:22px;">Frequency</h1>
+      </div>
+      <div style="padding:30px;">
+        <h2 style="font-size:20px; color:#333; margin:0 0 12px;">Hi ${escapeHtml(name || "there")},</h2>
+        <p style="font-size:16px; color:#555; line-height:1.5;">
+          Confirm this is your email address and we'll start sending your birthday reminders here.
+        </p>
+        <p style="margin:28px 0;">
+          <a href="${link}" style="background:#9333ea; color:#fff; padding:12px 22px; border-radius:8px; text-decoration:none; font-weight:600;">Confirm my email</a>
+        </p>
+        <p style="font-size:14px; color:#888; line-height:1.5;">
+          This link works for 24 hours. If you didn't create a Frequency account,
+          you can ignore this — nothing will be sent to you.
+        </p>
+      </div>
+    </div>
+  </div>`;
+
+/**
+ * Issues a fresh verification link and emails it.
+ *
+ * Never throws. A signup must not fail because the mail server is briefly
+ * unreachable — the account exists, the user can ask for the link again, and
+ * until they follow it the only thing they lose is reminder email.
+ */
+const sendVerificationEmail = async (user) => {
+  if (!isEmailConfigured()) return false;
+
+  const rawToken = crypto.randomBytes(32).toString("hex");
+  user.verifyTokenHash = hashToken(rawToken);
+  user.verifyTokenExpiresAt = new Date(Date.now() + VERIFY_TTL_MS);
+  await user.save();
+
+  const link = `${clientBaseUrl()}/verify-email/${rawToken}`;
+  try {
+    await sendMail({
+      to: user.email,
+      subject: "Confirm your email address",
+      html: verifyEmailHtml(user.name, link),
+    });
+    return true;
+  } catch (error) {
+    console.error("Could not send the verification email:", error.message);
+    return false;
+  }
+};
 
 const resetEmailHtml = (name, link) => `
   <div style="font-family: Arial, 'Helvetica Neue', Helvetica, sans-serif; background-color: #f4f4f7; padding: 20px;">
@@ -576,5 +690,98 @@ export const updateDob = async (req, res) => {
   } catch (error) {
     console.error("Error updating DOB:", error);
     return res.status(500).json({ message: "Server error" });
+  }
+};
+
+/**
+ * @desc   Confirm an email address from the link we sent
+ * @route  POST /api/users/verify-email/:token
+ * @access Public — the token in the path is the authorisation
+ */
+export const verifyEmail = async (req, res) => {
+  try {
+    const token = String(req.params.token || "");
+    if (!token) {
+      return res
+        .status(400)
+        .json({ success: false, message: "That link is missing its code." });
+    }
+
+    // Matched together with the expiry, so an expired token is simply not
+    // found rather than being found and then refused — the two cases are
+    // indistinguishable to a caller either way, and this one is a single read.
+    const user = await UserModel.findOne({
+      verifyTokenHash: hashToken(token),
+      verifyTokenExpiresAt: { $gt: new Date() },
+    }).select("+verifyTokenHash +verifyTokenExpiresAt");
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message:
+          "This confirmation link is invalid or has expired. Sign in and ask for a new one.",
+      });
+    }
+
+    user.emailVerified = true;
+    // Single use: the link cannot be replayed from a browser history or a
+    // forwarded message.
+    user.verifyTokenHash = null;
+    user.verifyTokenExpiresAt = null;
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Thanks — your email address is confirmed.",
+      user: { id: user._id, email: user.email, emailVerified: true },
+    });
+  } catch (error) {
+    console.error("Verify email error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
+  }
+};
+
+/**
+ * @desc   Send the confirmation link again
+ * @route  POST /api/users/resend-verification
+ * @access Private
+ */
+export const resendVerification = async (req, res) => {
+  try {
+    const user = await UserModel.findById(req.user.id).select(
+      "+verifyTokenHash +verifyTokenExpiresAt"
+    );
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    if (user.emailVerified) {
+      return res.status(200).json({
+        success: true,
+        message: "That address is already confirmed.",
+      });
+    }
+
+    if (!isEmailConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: "Email isn't configured on this server yet.",
+      });
+    }
+
+    const sent = await sendVerificationEmail(user);
+    return res.status(sent ? 200 : 502).json({
+      success: sent,
+      message: sent
+        ? "Confirmation link sent. Check your inbox."
+        : "We couldn't send that just now. Please try again shortly.",
+    });
+  } catch (error) {
+    console.error("Resend verification error:", error);
+    return res
+      .status(500)
+      .json({ success: false, message: "Internal server error" });
   }
 };
