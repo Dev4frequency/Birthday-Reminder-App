@@ -41,10 +41,23 @@ export const unsubscribe = async (req, res) => {
   try {
     const { token } = req.params;
 
+    // Deliberately NOT rotated here, though it looks like it should be.
+    //
+    // Rotating on use would break the common cases — a double click, or a mail
+    // provider's link scanner fetching the URL before the human does — by
+    // answering the real visitor with "that link didn't work" when the
+    // unsubscribe had in fact succeeded.
+    //
+    // And it would buy almost nothing. A leaked link can only switch reminders
+    // *off*; it cannot read anything, re-enable anything or delete anything.
+    // The moment the owner turns reminders back on, `updateSettings` issues a
+    // new token and the old link is dead. So the worst a stolen link achieves
+    // is one unwanted unsubscribe, which the owner undoes in Settings and which
+    // kills the link in the same action. The design is already self-healing.
     const user = await UserModel.findOneAndUpdate(
       { unsubscribeToken: String(token || "") },
       { $set: { notificationsEnabled: false } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!user) {
