@@ -25,12 +25,22 @@ export const AuthProvider = ({ children }) => {
       setUser(res.data.user);
       return res.data.user;
     } catch (err) {
-      console.error("Failed to fetch user:", err);
       setUser(null);
-      // Only remove token if it's an auth error
+
       if (err.response?.status === 401) {
+        // Expected, and so not logged as a failure. A 401 here is the correct
+        // answer every time a session ends on purpose — a password change, an
+        // account deletion, a token that simply expired. Shouting about it in
+        // the console teaches people that the console is noise, which is how
+        // a real error ends up unread.
         localStorage.removeItem("token");
+      } else {
+        // Anything else genuinely is unexpected: unreachable server, or an
+        // answer we cannot use. The token is deliberately kept — a network
+        // blip must not sign anyone out.
+        console.error("Couldn't load the signed-in user:", err);
       }
+
       return null;
     } finally {
       setLoadingUser(false);

@@ -212,8 +212,23 @@ export const deleteAccount = async (req, res) => {
         });
       }
       if (!(await account.comparePassword(password))) {
+        /**
+         * 403, not 401, and the distinction is load-bearing.
+         *
+         * 401 means "I don't know who you are" — and the client's interceptor
+         * reads it exactly that way: it ends the session, clears the token and
+         * sends the user to the sign-in page. Which is catastrophically wrong
+         * here, because their session is perfectly valid; they simply mistyped
+         * a password. Returning 401 meant a single typo on this form signed
+         * them out of the app.
+         *
+         * 403 is the honest code: we know who you are, and that proof was not
+         * good enough. The interceptor deliberately leaves it alone — that was
+         * fixed on 15 December for exactly this reason, and this endpoint
+         * walked straight back into it from the other side.
+         */
         return res
-          .status(401)
+          .status(403)
           .json({ success: false, message: "That password isn't right." });
       }
     } else if (
@@ -377,8 +392,11 @@ export const changePassword = async (req, res) => {
     }
 
     if (!(await user.comparePassword(currentPassword))) {
+      // 403 rather than 401, for the reason spelled out in `deleteAccount`:
+      // a 401 tells the client the *session* is bad, so mistyping your current
+      // password here signed you out of the app instead of saying "try again".
       return res
-        .status(401)
+        .status(403)
         .json({ success: false, message: "That current password isn't right." });
     }
 
