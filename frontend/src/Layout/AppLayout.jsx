@@ -22,6 +22,8 @@ const AppLayout = () => {
     matchPath({ path: pattern, end: true }, location.pathname)
   );
 
+  const isLandingPage = location.pathname === "/";
+
   /**
    * The skip link has to *move focus*, not only scroll. A bare `href="#id"`
    * jump leaves focus on the link in several browsers, so the next Tab lands
@@ -44,11 +46,16 @@ const AppLayout = () => {
         Skip to main content
       </a>
       {!hideLayout && <Header />}
-      {/* The toggle lives in the header, which these routes hide — so on the
-          landing page and all four auth pages there was no way to change the
-          theme at all. Those are the five pages a visitor sees before they
-          have an account, i.e. exactly where a first impression is formed. */}
-      {hideLayout && <ThemeToggle floating />}
+      {/* The toggle lives in the header, which these routes hide — so the four
+          auth pages had no way to change the theme at all, and they are what a
+          visitor sees before they have an account.
+
+          `/` is excluded on purpose. The landing page carries a fixed cosmic
+          palette and not one `dark:` class, so a toggle there would appear to
+          do nothing on the page you are standing on. A control that does not
+          visibly respond is worse than an absent one. It comes back when the
+          landing page learns both themes. */}
+      {hideLayout && !isLandingPage && <ThemeToggle floating />}
       {/* The app had no landmark at all, so assistive tech had nothing to jump
           to and keyboard users tabbed the whole header on every page. */}
       <main id="main-content" tabIndex={-1}>
