@@ -101,7 +101,7 @@ const ResetPasswordPage = () => {
                 <span>New Password</span>
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
+                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -117,7 +117,7 @@ const ResetPasswordPage = () => {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 transform -transurface-y-1/2 p-1 hover:bg-gray-100 dark:hover:bg-gray-600 rounded transition-colors"
+                  className="absolute right-3 top-1/2 transform -translate-y-1/2 p-1 hover:bg-gray-100 dark:hover:bg-gray-600 rounded transition-colors"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4 text-gray-400" />
@@ -138,7 +138,7 @@ const ResetPasswordPage = () => {
                 <span>Confirm New Password</span>
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
+                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="confirm"
                   type={showPassword ? "text" : "password"}

@@ -472,7 +472,7 @@ const Dashboard = () => {
 
               {/* Bottom Glow Effect */}
               <div
-                className="absolute -bottom-2 left-1/2 transform -transurface-x-1/2 w-4/5 h-4 bg-gradient-to-r from-transparent via-white/30 to-transparent rounded-full blur-sm"
+                className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-4/5 h-4 bg-gradient-to-r from-transparent via-white/30 to-transparent rounded-full blur-sm"
                 aria-hidden="true"
               ></div>
             </div>

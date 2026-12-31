@@ -525,7 +525,7 @@ const ToggleSetting = ({
     >
       <span
         className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-          enabled ? "transurface-x-6" : "transurface-x-1"
+          enabled ? "translate-x-6" : "translate-x-1"
         }`}
       />
     </button>

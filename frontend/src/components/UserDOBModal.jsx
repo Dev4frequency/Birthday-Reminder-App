@@ -106,7 +106,7 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
             </label>
             <div className="relative">
               <Calendar
-                className="absolute left-3 top-1/2 transform -transurface-y-1/2 text-gray-400 w-4 h-4"
+                className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4"
                 aria-hidden="true"
               />
               <input

@@ -92,7 +92,7 @@ const LandingPage = () => {
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-            <Link to="/signup" className="px-8 py-4 bg-gradient-to-r from-primary-600 via-violet-600 to-blue-600 text-white rounded-xl font-bold shadow-[0_0_25px_rgba(124,58,237,0.4)] hover:shadow-[0_0_35px_rgba(124,58,237,0.7)] transform hover:-transurface-y-0.5 transition-all duration-300 flex items-center space-x-2">
+            <Link to="/signup" className="px-8 py-4 bg-gradient-to-r from-primary-600 via-violet-600 to-blue-600 text-white rounded-xl font-bold shadow-[0_0_25px_rgba(124,58,237,0.4)] hover:shadow-[0_0_35px_rgba(124,58,237,0.7)] transform hover:-translate-y-0.5 transition-all duration-300 flex items-center space-x-2">
               <span>Start Tracking Birthdays</span>
               <ArrowRight aria-hidden="true" className="w-5 h-5" />
             </Link>

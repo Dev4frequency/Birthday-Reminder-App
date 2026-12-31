@@ -301,7 +301,7 @@ function BirthdayList() {
                 <label htmlFor="birthday-search" className="sr-only">
                   Search birthdays by name or note
                 </label>
-                <Search className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
+                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="birthday-search"
                   type="text"
@@ -317,7 +317,7 @@ function BirthdayList() {
                 <label htmlFor="birthday-month-filter" className="sr-only">
                   Filter by birth month
                 </label>
-                <Calendar className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 <select
                   id="birthday-month-filter"
                   value={filterMonth}
@@ -338,7 +338,7 @@ function BirthdayList() {
                 <label htmlFor="birthday-relation-filter" className="sr-only">
                   Filter by relation
                 </label>
-                <User className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 <select
                   id="birthday-relation-filter"
                   value={filterRelation}
