@@ -29,7 +29,13 @@ const ThemeToggle = ({ floating = false }) => {
       title={label}
       className={
         floating
-          ? "fixed top-4 right-4 z-50 p-2 rounded-lg bg-white/90 dark:bg-surface-800/90 border border-gray-200 dark:border-surface-700 backdrop-blur shadow-sm hover:bg-white dark:hover:bg-surface-700 transition-colors duration-200"
+          ? // Bottom-right, not top-right. The landing page has its own sticky
+            // nav with Sign In and Get Started in the top-right corner, and a
+            // floating control there both covered those buttons and lost the
+            // click to them — same `z-50`, nav later in the DOM, so the nav
+            // won and the toggle did nothing. Found by a click timing out in
+            // a browser, which reading the class names would never have shown.
+            "fixed bottom-4 right-4 z-50 p-2 rounded-lg bg-white/90 dark:bg-surface-800/90 border border-gray-200 dark:border-surface-700 backdrop-blur shadow-md hover:bg-white dark:hover:bg-surface-700 transition-colors duration-200"
           : "p-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors duration-200"
       }
     >
