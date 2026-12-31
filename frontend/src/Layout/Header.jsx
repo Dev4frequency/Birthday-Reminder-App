@@ -49,6 +49,15 @@ const Header = () => {
     navigate("/login", { replace: true });
   };
 
+  /**
+   * Both derived once, because the avatar guarded `name` and the dropdown did
+   * not: `user?.name.charAt(0)` is optional on `user` but not on `name`, so an
+   * account without a name crashed the moment the menu opened — an unhandled
+   * TypeError, which in React blanks the page rather than hiding one letter.
+   */
+  const displayName = String(user?.name ?? "").trim();
+  const initial = displayName ? displayName.charAt(0).toUpperCase() : "?";
+
   return (
     <nav className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50 transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -98,11 +107,7 @@ const Header = () => {
                 title="Open Profile Menu"
               >
                 <span className="text-white text-sm font-medium">
-                  {loadingUser
-                    ? "loading"
-                    : user?.name
-                    ? user.name.charAt(0).toUpperCase()
-                    : "?"}
+                  {loadingUser ? "…" : initial}
                 </span>
               </button>
 
@@ -113,13 +118,11 @@ const Header = () => {
                   <div className="p-4 bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
                     <div className="flex items-center space-x-3">
                       <div className="w-10 h-10 bg-blue-600 dark:bg-blue-500 rounded-lg flex items-center justify-center">
-                        <span className="text-white font-medium">
-                          {user?.name.charAt(0).toUpperCase()}
-                        </span>
+                        <span className="text-white font-medium">{initial}</span>
                       </div>
                       <div className="flex-1 min-w-0">
                         <p className="font-medium text-gray-900 dark:text-white truncate">
-                          {user?.name}
+                          {displayName || "Your account"}
                         </p>
                         <p className="text-sm text-gray-500 dark:text-gray-400 truncate">
                           {user?.email || "No email provided"}

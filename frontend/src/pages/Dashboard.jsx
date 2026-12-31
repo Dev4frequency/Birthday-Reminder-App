@@ -58,13 +58,18 @@ const Dashboard = () => {
     setIsUserBirthday(user?.dob ? isBirthdayToday(user.dob) : false);
   }, [user]);
 
-  // Show DOB modal if missing
+  // Show DOB modal if missing.
+  //
+  // The timer is cleared on unmount and before every re-run. Without that, a
+  // user who landed here without a date of birth and navigated away inside two
+  // seconds had the modal opened on a component that no longer existed; and
+  // because the effect re-runs whenever `user` changes, a profile refresh
+  // queued a second timer while the first was still pending.
   useEffect(() => {
-    if (!loadingUser && user && !user.dob) {
-      setTimeout(() => {
-        setShowDobModal(true);
-      }, 2000);
-    }
+    if (loadingUser || !user || user.dob) return undefined;
+
+    const timer = setTimeout(() => setShowDobModal(true), 2000);
+    return () => clearTimeout(timer);
   }, [user, loadingUser]);
 
   const fetchBirthdays = async () => {
@@ -159,6 +164,25 @@ const Dashboard = () => {
     isBirthdayToday(birthday.birthdate)
   );
 
+  /**
+   * The user's first name, title-cased, or "there" when we don't have one.
+   *
+   * Two places read it, and both previously did `user.name.split(" ")[0]` with
+   * no guard on `name`. `name` is `required` on the model, so it is normally
+   * present — but "normally" is doing real work in that sentence: a Google
+   * account whose profile carries no name falls back to the local part of the
+   * email, and any record predating that fallback, or any future handler that
+   * projects `name` away, lands here as `undefined`. The cost of being wrong is
+   * not a wrong label, it is `TypeError: Cannot read properties of undefined` —
+   * which in React means the whole Dashboard renders as a blank white page.
+   * Derived once so the two call sites cannot drift apart again.
+   */
+  const firstName = (() => {
+    const first = String(user?.name ?? "").trim().split(/\s+/)[0];
+    if (!first) return "there";
+    return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
+  })();
+
   if (loading) return <Loading />;
 
   return (
@@ -227,14 +251,7 @@ const Dashboard = () => {
             <div className="flex items-center space-x-3 mb-3">
               <PartyPopper className="w-6 h-6 text-yellow-300" />
               <h1 className="text-xl lg:text-2xl font-semibold">
-                Welcome back,{" "}
-                {user
-                  ? `${
-                      user.name.split(" ")[0].charAt(0).toUpperCase() +
-                      user.name.split(" ")[0].slice(1).toLowerCase()
-                    }`
-                  : ""}
-                ! 👋
+                Welcome back, {firstName}! 👋
               </h1>
             </div>
             <p className="text-white/90">
@@ -315,7 +332,7 @@ const Dashboard = () => {
               <div className="ml-14 relative z-10">
                 <div className="flex items-center gap-2 mb-2">
                   <h2 className="text-2xl md:text-3xl font-bold text-white drop-shadow-lg animate-pulse">
-                    🎉 Happy Birthday, {user.name.split(" ")[0]}!
+                    🎉 Happy Birthday, {firstName}!
                   </h2>
                   <Heart
                     className="w-6 h-6 text-red-300 animate-bounce"
