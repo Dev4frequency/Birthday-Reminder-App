@@ -19,6 +19,30 @@
   font-family: "Poppins", sans-serif;
 }
 
+/* --- SKIP LINK ---
+   Hand-written rather than `sr-only focus:not-sr-only focus:absolute`, because
+   `not-sr-only` resets `position` to static and whether it or `focus:absolute`
+   wins depends on Tailwind's utility ordering. Parked off-screen instead of
+   `display: none` so it stays focusable, and it is the first element in the
+   document, so it is the first thing Tab reaches on every page. */
+.skip-link {
+  position: absolute;
+  top: 0.5rem;
+  left: -9999px;
+  z-index: 100;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background-color: #2563eb;
+  color: #ffffff;
+  font-size: 0.875rem;
+  font-weight: 600;
+  box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+}
+
+.skip-link:focus {
+  left: 0.5rem;
+}
+
 /* --- COSMIC / SPACE THEME ANIMATIONS --- */
 @keyframes twinkle {
   0%, 100% {
@@ -122,6 +146,30 @@
 /* Glowing text / buttons */
 .text-neon-glow {
   text-shadow: 0 0 10px rgba(168, 85, 247, 0.5), 0 0 20px rgba(59, 130, 246, 0.3);
+}
+
+/* --- REDUCED MOTION ---
+   `prefers-reduced-motion` appeared nowhere in the frontend, while the landing
+   page ran three 18–25s nebula loops, two fixed full-viewport star layers
+   twinkled forever and the loading overlay span and pulsed. One global block
+   covers all of it, including the Tailwind `animate-*` utilities and every
+   `transition-*`, so nothing new has to remember to opt in.
+
+   Animations are cut to a near-zero duration with a single iteration rather
+   than `animation: none`, because `none` discards keyframe-applied values and
+   can leave an element mid-state; this way each one lands on its final frame
+   and then falls back to the element's own styles. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Custom scrollbars */

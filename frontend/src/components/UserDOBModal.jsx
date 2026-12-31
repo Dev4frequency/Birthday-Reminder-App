@@ -1,7 +1,6 @@
 import { useCallback, useState } from "react";
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import { Calendar, Gift, X, Check, AlertCircle, Loader2 } from "lucide-react";
-
-import { useModalDismiss } from "../hooks/useModalDismiss.js";
 
 function UserDOBModal({ isOpen, onClose, onSave }) {
   const [dob, setDob] = useState("");
@@ -42,41 +41,39 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
     }
   }, [saving, onClose]);
 
-  useModalDismiss(isOpen, handleClose, saving);
-
   const handleDateChange = (e) => {
     setDob(e.target.value);
     if (error) setError("");
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
-      {/* `role="dialog"` with `aria-modal` is what tells a screen reader this is
-          a dialog and that the page behind it is inert. Without it the content
-          read as part of the page underneath, in whatever order it happened to
-          sit in the DOM. */}
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="dob-modal-title"
-        className="bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md border border-gray-200 dark:border-gray-700"
-      >
+    /* Headless UI rather than the hand-rolled dialog that was here. The old
+       one carried role="dialog" and aria-modal, which tell a screen reader
+       what this is — but nothing moved focus into it, nothing kept Tab from
+       walking out into the covered page behind, and nothing put focus back
+       where it came from on close. Dialog does all three, plus Escape and the
+       scroll lock the local hook used to provide. */
+    <Dialog
+      open={isOpen}
+      onClose={handleClose}
+      className="fixed inset-0 flex items-center justify-center p-4 z-50"
+    >
+      <div className="fixed inset-0 bg-black/50" aria-hidden="true" />
+      <DialogPanel className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md border border-gray-200 dark:border-gray-700">
         {/* Header */}
         <div className="relative p-6 pb-4 border-b border-gray-100 dark:border-gray-700">
-          <div className="flex items-center justify-center mb-3">
+          <div className="flex items-center justify-center mb-3" aria-hidden="true">
             <div className="w-10 h-10 bg-blue-600 dark:bg-blue-500 rounded-lg flex items-center justify-center">
               <Gift className="w-5 h-5 text-white" />
             </div>
           </div>
 
-          <h2
-            id="dob-modal-title"
+          <DialogTitle
+            as="h2"
             className="text-xl font-semibold text-center text-gray-900 dark:text-white"
           >
             Add Your Birthday
-          </h2>
+          </DialogTitle>
 
           <p className="text-center text-gray-600 dark:text-gray-400 text-sm mt-2">
             We'll remind you about upcoming birthdays. You can add it later from
@@ -98,26 +95,47 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
         <div className="p-6 space-y-5">
           {/* Date Input */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            {/* `htmlFor` and a matching `id`: without the pair, clicking the
+                label did nothing and a screen reader announced an unlabelled
+                date field. */}
+            <label
+              htmlFor="dob-modal-date"
+              className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2"
+            >
               Date of Birth
             </label>
             <div className="relative">
-              <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4" />
+              <Calendar
+                className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4"
+                aria-hidden="true"
+              />
               <input
+                id="dob-modal-date"
                 type="date"
                 value={dob}
                 onChange={handleDateChange}
                 disabled={saving}
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "dob-modal-error" : undefined}
                 max={new Date().toISOString().split("T")[0]}
                 className="w-full pl-10 pr-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 dark:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
           </div>
 
-          {/* Error Message */}
+          {/* Error Message — the only error block in the app that was not
+              announced. Every auth page already had role="alert"; this one
+              appeared silently. */}
           {error && (
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-3 flex items-start gap-2">
-              <AlertCircle className="w-4 h-4 text-red-500 dark:text-red-400 mt-0.5 flex-shrink-0" />
+            <div
+              id="dob-modal-error"
+              role="alert"
+              className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-md p-3 flex items-start gap-2"
+            >
+              <AlertCircle
+                className="w-4 h-4 text-red-600 dark:text-red-400 mt-0.5 flex-shrink-0"
+                aria-hidden="true"
+              />
               <p className="text-red-700 dark:text-red-300 text-sm">{error}</p>
             </div>
           )}
@@ -168,8 +186,8 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
             </p>
           </div>
         </div>
-      </div>
-    </div>
+      </DialogPanel>
+    </Dialog>
   );
 }
 

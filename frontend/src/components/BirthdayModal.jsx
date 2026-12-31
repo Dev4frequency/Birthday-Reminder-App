@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import {
   X,
   User,
@@ -12,7 +13,57 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
-import { useModalDismiss } from "../hooks/useModalDismiss.js";
+
+/**
+ * One labelled field, with its error wired to its input.
+ *
+ * Every field here used to be written out by hand, and every one of them had
+ * the same two faults. The `<label>` carried no `htmlFor` and the input no
+ * `id`, so the two were never associated — clicking the label did nothing, and
+ * a screen reader announced an unlabelled text box. And the error was a bare
+ * `<p>` with no `aria-describedby` and no `aria-invalid`, so the field read as
+ * valid and the reason it had been refused was never announced at all.
+ *
+ * Fixing five copies independently is how four of them end up fixed. The
+ * wiring lives here once, and `inputProps` hands each input exactly the
+ * attributes it needs.
+ */
+const Field = ({ id, label, icon, error, required, children }) => (
+  <div className="space-y-2">
+    <label
+      htmlFor={id}
+      className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
+    >
+      {icon}
+      <span>
+        {label}
+        {required && " *"}
+      </span>
+    </label>
+    {children}
+    {error && (
+      <p
+        id={`${id}-error`}
+        // Announced the moment it appears, rather than only being found by
+        // someone who happens to navigate back over the field.
+        role="alert"
+        // text-red-500 on white is about 3.8:1 — under the 4.5:1 that body
+        // text needs. 600 clears it; 400 clears it against the dark surface.
+        className="text-red-600 dark:text-red-400 text-sm flex items-center space-x-1"
+      >
+        <span aria-hidden="true">⚠️</span>
+        <span>{error}</span>
+      </p>
+    )}
+  </div>
+);
+
+/** The attributes an input needs to be associated with its label and error. */
+const inputProps = (id, error) => ({
+  id,
+  "aria-invalid": error ? true : undefined,
+  "aria-describedby": error ? `${id}-error` : undefined,
+});
 
 // Mirrors backend/middlewares/multer.js. Kept in step by hand, which is why
 // both ends now quote the same numbers in the same words.
@@ -46,9 +97,17 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
   const [previewUrl, setPreviewUrl] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Escape closes it and the page behind stops scrolling. Not while a save is
-  // in flight, so a stray keypress can't abandon a request mid-way.
-  useModalDismiss(true, onClose, isSubmitting);
+  // Escape and the scroll lock used to come from a local hook, which handled
+  // both and nothing else: focus stayed on the page behind, Tab walked
+  // straight out of the dialog into content that was visually covered and
+  // functionally inert, and closing never put focus back where it came from.
+  // Headless UI's Dialog does all four, and `@headlessui/react` was already a
+  // dependency — installed and never imported anywhere.
+  const dismiss = () => {
+    // Not while a save is in flight: a stray Escape must not abandon a request
+    // half-way and discard a filled-in form.
+    if (!isSubmitting) onClose();
+  };
 
   // Load birthday data when editing; seed from the user's default when adding.
   useEffect(() => {
@@ -206,27 +265,30 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/60 flex items-center justify-center p-4 z-50">
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="birthday-modal-title"
-        className="bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden border border-gray-200 dark:border-gray-700"
-      >
+    <Dialog
+      open
+      onClose={dismiss}
+      className="fixed inset-0 flex items-center justify-center p-4 z-50"
+    >
+      <div className="fixed inset-0 bg-black/60" aria-hidden="true" />
+      <DialogPanel className="relative bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden border border-gray-200 dark:border-gray-700">
         {/* Header */}
         <div className="p-6 pb-4 bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-700">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
-              <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/20 rounded-lg flex items-center justify-center">
+              <div
+                className="w-10 h-10 bg-purple-100 dark:bg-purple-900/20 rounded-lg flex items-center justify-center"
+                aria-hidden="true"
+              >
                 <Gift className="w-6 h-6 text-purple-600 dark:text-purple-400" />
               </div>
               <div>
-                <h2
-                  id="birthday-modal-title"
+                <DialogTitle
+                  as="h2"
                   className="text-xl font-semibold text-gray-900 dark:text-white"
                 >
                   {birthday ? "Edit Birthday" : "Add Birthday"}
-                </h2>
+                </DialogTitle>
                 <p className="text-sm text-gray-600 dark:text-gray-400">
                   {birthday
                     ? "Update celebration details"
@@ -235,10 +297,14 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               </div>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              // Icon-only, so without this its accessible name was the empty
+              // string and a screen reader announced only "button".
+              aria-label="Close"
+              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
             >
-              <X className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+              <X className="w-5 h-5 text-gray-600 dark:text-gray-400" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -268,11 +334,17 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
           )}
 
           {/* Avatar Upload */}
-          <div className="space-y-3">
-            <label className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              <Camera className="w-4 h-4 text-purple-500" />
+          {/* A group rather than a single control — the file input has its own
+              label further down — so this is a heading-free group label rather
+              than a <label> pointing at nothing. */}
+          <div className="space-y-3" role="group" aria-labelledby="birthday-photo-label">
+            <p
+              id="birthday-photo-label"
+              className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
+            >
+              <Camera className="w-4 h-4 text-purple-500" aria-hidden="true" />
               <span>Profile Picture</span>
-            </label>
+            </p>
             <div className="flex items-center space-x-4">
               <div className="relative">
                 <div className="w-16 h-16 rounded-lg overflow-hidden bg-purple-100 dark:bg-purple-900/20 flex items-center justify-center border border-gray-200 dark:border-gray-600">
@@ -290,9 +362,10 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
                   <button
                     type="button"
                     onClick={removeAvatar}
-                    className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center transition-colors"
+                    aria-label="Remove photo"
+                    className="absolute -top-1 -right-1 w-5 h-5 bg-red-500 hover:bg-red-600 text-white rounded-full flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:ring-red-500"
                   >
-                    <X className="w-3 h-3" />
+                    <X className="w-3 h-3" aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -321,26 +394,42 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
                   <Upload className="w-4 h-4" />
                   <span className="font-medium">Choose Photo</span>
                 </label>
+                {/* Quoted from the constants the validator actually uses, so
+                    this can no longer drift away from them. It said "PNG, JPG
+                    up to 10MB" while the client refused anything over 5 MB and
+                    the server refused the same — telling the user a limit
+                    twice the real one, which they only discovered by having an
+                    upload rejected. */}
                 <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-                  PNG, JPG up to 10MB
+                  {ACCEPTED_IMAGE_TYPES.map((t) =>
+                    t.replace("image/", "").toUpperCase()
+                  ).join(", ")}{" "}
+                  up to {MAX_UPLOAD_MB}MB
                 </p>
               </div>
             </div>
             {errors.avatar && (
-              <p className="text-red-500 text-sm flex items-center space-x-1">
-                <span>⚠️</span>
+              <p
+                id="birthday-photo-error"
+                role="alert"
+                className="text-red-600 dark:text-red-400 text-sm flex items-center space-x-1"
+              >
+                <span aria-hidden="true">⚠️</span>
                 <span>{errors.avatar}</span>
               </p>
             )}
           </div>
 
           {/* Name */}
-          <div className="space-y-2">
-            <label className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              <User className="w-4 h-4 text-purple-500" />
-              <span>Full Name *</span>
-            </label>
+          <Field
+            id="birthday-name"
+            label="Full Name"
+            required
+            error={errors.name}
+            icon={<User className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+          >
             <input
+              {...inputProps("birthday-name", errors.name)}
               name="name"
               type="text"
               /* Matches the server's limit, so the browser stops the user at
@@ -352,21 +441,18 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
               placeholder="Enter full name"
             />
-            {errors.name && (
-              <p className="text-red-500 text-sm flex items-center space-x-1">
-                <span>⚠️</span>
-                <span>{errors.name}</span>
-              </p>
-            )}
-          </div>
+          </Field>
 
           {/* Relation */}
-          <div className="space-y-2">
-            <label className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              <Heart className="w-4 h-4 text-purple-500" />
-              <span>Relationship *</span>
-            </label>
+          <Field
+            id="birthday-relation"
+            label="Relationship"
+            required
+            error={errors.relation}
+            icon={<Heart className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+          >
             <select
+              {...inputProps("birthday-relation", errors.relation)}
               name="relation"
               value={formData.relation}
               onChange={handleChange}
@@ -383,43 +469,36 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               <option value="Partner">💕 Partner</option>
               <option value="Other">🤝 Other</option>
             </select>
-            {errors.relation && (
-              <p className="text-red-500 text-sm flex items-center space-x-1">
-                <span>⚠️</span>
-                <span>{errors.relation}</span>
-              </p>
-            )}
-          </div>
+          </Field>
 
           {/* Birth Date */}
-          <div className="space-y-2">
-            <label className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              <Calendar className="w-4 h-4 text-purple-500" />
-              <span>Birth Date *</span>
-            </label>
+          <Field
+            id="birthday-date"
+            label="Birth Date"
+            required
+            error={errors.birthdate}
+            icon={<Calendar className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+          >
             <input
+              {...inputProps("birthday-date", errors.birthdate)}
               name="birthdate"
               type="date"
               value={formData.birthdate}
               onChange={handleChange}
               className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white"
             />
-            {errors.birthdate && (
-              <p className="text-red-500 text-sm flex items-center space-x-1">
-                <span>⚠️</span>
-                <span>{errors.birthdate}</span>
-              </p>
-            )}
-          </div>
+          </Field>
 
           {/* Notify Before Days */}
-          <div className="space-y-2">
-            <label className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              <Bell className="w-4 h-4 text-purple-500" />
-              <span>Reminder (days before)</span>
-            </label>
+          <Field
+            id="birthday-notice"
+            label="Reminder (days before)"
+            error={errors.notifyBeforeDays}
+            icon={<Bell className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+          >
             <div className="relative">
               <input
+                {...inputProps("birthday-notice", errors.notifyBeforeDays)}
                 name="notifyBeforeDays"
                 type="number"
                 min="0"
@@ -428,25 +507,26 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
                 onChange={handleChange}
                 className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white"
               />
-              <div className="absolute right-3 top-3 text-sm text-gray-500 dark:text-gray-400">
+              {/* Decorative: the unit is already in the field's label, and a
+                  screen reader reading "days" after the number would be
+                  announcing it twice. */}
+              <div
+                className="absolute right-3 top-3 text-sm text-gray-500 dark:text-gray-400"
+                aria-hidden="true"
+              >
                 days
               </div>
             </div>
-            {errors.notifyBeforeDays && (
-              <p className="text-red-500 text-sm flex items-center space-x-1">
-                <span>⚠️</span>
-                <span>{errors.notifyBeforeDays}</span>
-              </p>
-            )}
-          </div>
+          </Field>
 
           {/* Note */}
-          <div className="space-y-2">
-            <label className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300">
-              <Gift className="w-4 h-4 text-purple-500" />
-              <span>Special Notes</span>
-            </label>
+          <Field
+            id="birthday-note"
+            label="Special Notes"
+            icon={<Gift className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+          >
             <textarea
+              id="birthday-note"
               name="note"
               rows={3}
               maxLength={500}
@@ -455,7 +535,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none"
               placeholder="Gift ideas, favorite things, special memories..."
             ></textarea>
-          </div>
+          </Field>
 
           {/* Actions */}
           <div className="flex space-x-3 pt-4">
@@ -485,8 +565,8 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogPanel>
+    </Dialog>
   );
 };
 

@@ -444,13 +444,23 @@ const LabeledInput = ({ id, label, value, type = "text" }) => (
     >
       {label}
     </label>
+    {/* `readOnly` rather than `disabled`, so the value can still be selected
+        and copied — but it kept a focus ring, which told a keyboard user this
+        was something they could edit. `aria-readonly` states it outright, and
+        the hint says so in words rather than leaving it to be inferred from a
+        grey background. */}
     <input
       id={id}
       type={type}
       value={value}
       readOnly
+      aria-readonly="true"
+      aria-describedby={`${id}-hint`}
       className="w-full px-4 py-2 sm:py-3 text-sm sm:text-base bg-gray-100 dark:bg-gray-900 text-gray-600 dark:text-gray-400 border border-gray-400 dark:border-gray-500 rounded-md cursor-default focus:outline-none focus:ring-2 focus:ring-blue-500"
     />
+    <p id={`${id}-hint`} className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+      Can't be changed here.
+    </p>
   </div>
 );
 
@@ -481,10 +491,19 @@ const ToggleSetting = ({
     className={`flex items-center justify-between p-4 bg-gray-50 dark:bg-gray-700/50 rounded-lg ${className}`}
   >
     <div className="pr-6">
-      <h3 id={`${id}-label`} className="font-medium text-gray-900 dark:text-white">
+      {/* A span, not an h3. This is the label of a form control, and putting it
+          in the document outline made the heading structure claim a subsection
+          that does not exist — a screen-reader user navigating by heading
+          landed on a switch label expecting a section. Styling is unchanged. */}
+      <span
+        id={`${id}-label`}
+        className="block font-medium text-gray-900 dark:text-white"
+      >
         {title}
-      </h3>
-      <p className="text-sm text-gray-500 dark:text-gray-400">{description}</p>
+      </span>
+      <p id={`${id}-description`} className="text-sm text-gray-500 dark:text-gray-400">
+        {description}
+      </p>
     </div>
     {/*
       role="switch" with aria-checked is what makes this announce as "Birthday
@@ -498,6 +517,7 @@ const ToggleSetting = ({
       role="switch"
       aria-checked={enabled}
       aria-labelledby={`${id}-label`}
+      aria-describedby={`${id}-description`}
       onClick={onToggle}
       className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 ${
         enabled ? "bg-blue-600" : "bg-gray-400 dark:bg-gray-600"

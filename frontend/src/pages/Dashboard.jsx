@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import {
   Plus,
   Calendar,
@@ -33,6 +34,20 @@ import {
 } from "../utils/dates.js";
 
 const UPCOMING_WINDOW_DAYS = 30;
+
+/**
+ * Scatter for the eight decorative particles on the birthday banner.
+ *
+ * These coordinates used to be `Math.random()` calls written inline in the
+ * JSX, which meant they were re-rolled on every single render: typing in the
+ * search box, opening a modal or a parent state change made the particles
+ * teleport. They are purely decorative, so one fixed scatter chosen once at
+ * module load is both correct and cheaper than any of the alternatives.
+ */
+const PARTICLE_POSITIONS = [...Array(8)].map(() => ({
+  left: `${Math.random() * 100}%`,
+  top: `${Math.random() * 100}%`,
+}));
 
 /**
  * One stat tile.
@@ -167,6 +182,13 @@ const Dashboard = () => {
     setShowDeleteConfirm(true);
   };
 
+  // Dismissing the confirm has to be inert while the delete it describes is
+  // still in flight — see `isDeleting` below.
+  const handleDeleteCancel = () => {
+    setShowDeleteConfirm(false);
+    setBirthdayToDelete(null);
+  };
+
   const handleDeleteConfirm = async () => {
     if (!birthdayToDelete) return;
 
@@ -235,6 +257,11 @@ const Dashboard = () => {
    */
   const countsAreKnown = !error || birthdays.length > 0;
 
+  // Whether the delete the confirm dialog is describing is already running.
+  // Escape, the backdrop and the Cancel button all have to be dead while it
+  // is, so a destructive request can't be abandoned halfway by a stray key.
+  const isDeleting = deletingId === birthdayToDelete?._id;
+
   if (loading) return <Loading />;
 
   return (
@@ -246,18 +273,32 @@ const Dashboard = () => {
         onSave={handleSaveDob}
       />
 
-      {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && (
+      {/* Delete Confirmation Modal
+       *
+       * Headless UI's `Dialog` rather than the bare divs this used to be. The
+       * overlay had no `role="dialog"`, no `aria-modal`, nothing naming it, no
+       * focus trap and no Escape — on a destructive action, which is the worst
+       * place to make someone mouse their way out. `Dialog` supplies all of
+       * that plus the scroll lock, and `onClose` is a no-op mid-delete for the
+       * same reason `useModalDismiss` takes a `busy` flag. The classes and
+       * copy below are unchanged; only the element types are. */}
+      <Dialog
+        open={showDeleteConfirm}
+        onClose={isDeleting ? () => {} : handleDeleteCancel}
+      >
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-slate-800 rounded-xl p-6 max-w-md w-full shadow-xl border border-gray-200 dark:border-slate-700">
+          <DialogPanel className="bg-white dark:bg-slate-800 rounded-xl p-6 max-w-md w-full shadow-xl border border-gray-200 dark:border-slate-700">
             <div className="flex items-center space-x-3 mb-4">
               <div className="w-10 h-10 bg-red-50 dark:bg-red-900/20 rounded-lg flex items-center justify-center">
                 <Trash2 className="w-5 h-5 text-red-600 dark:text-red-400" />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                <DialogTitle
+                  as="h3"
+                  className="text-lg font-semibold text-gray-900 dark:text-white"
+                >
                   Delete Birthday
-                </h3>
+                </DialogTitle>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
                   This action cannot be undone
                 </p>
@@ -269,20 +310,17 @@ const Dashboard = () => {
             </p>
             <div className="flex space-x-3">
               <button
-                onClick={() => {
-                  setShowDeleteConfirm(false);
-                  setBirthdayToDelete(null);
-                }}
+                onClick={handleDeleteCancel}
                 className="flex-1 px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteConfirm}
-                disabled={deletingId === birthdayToDelete?._id}
+                disabled={isDeleting}
                 className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors flex items-center justify-center space-x-2"
               >
-                {deletingId === birthdayToDelete?._id ? (
+                {isDeleting ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                     <span>Deleting...</span>
@@ -292,9 +330,9 @@ const Dashboard = () => {
                 )}
               </button>
             </div>
-          </div>
+          </DialogPanel>
         </div>
-      )}
+      </Dialog>
 
       <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
         <div className="max-w-6xl mx-auto p-4 lg:p-6 pb-20 lg:pb-8">
@@ -344,7 +382,7 @@ const Dashboard = () => {
           {isUserBirthday && (
             <div className="relative mb-6 rounded-2xl p-6 bg-gradient-to-br from-purple-600/95 via-pink-500/90 to-yellow-400/90 shadow-2xl border border-white/30 backdrop-blur-lg overflow-hidden">
               {/* Animated Background Sparkles */}
-              <div className="absolute inset-0 pointer-events-none">
+              <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
                 {[...Array(6)].map((_, i) => (
                   <div
                     key={i}
@@ -362,14 +400,14 @@ const Dashboard = () => {
               </div>
 
               {/* Floating Particles */}
-              <div className="absolute inset-0 pointer-events-none">
-                {[...Array(8)].map((_, i) => (
+              <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+                {PARTICLE_POSITIONS.map((position, i) => (
                   <div
                     key={i}
                     className="absolute w-2 h-2 bg-yellow-300 rounded-full animate-ping"
                     style={{
-                      left: `${Math.random() * 100}%`,
-                      top: `${Math.random() * 100}%`,
+                      left: position.left,
+                      top: position.top,
                       animationDelay: `${i * 0.2}s`,
                       animationDuration: "1.5s",
                     }}
@@ -378,12 +416,18 @@ const Dashboard = () => {
               </div>
 
               {/* Main Birthday Icon with Bounce */}
-              <div className="absolute -top-3 -left-3 w-14 h-14 bg-gradient-to-br from-yellow-300 to-orange-400 rounded-full flex items-center justify-center shadow-xl border-4 border-white/50 animate-bounce">
+              <div
+                className="absolute -top-3 -left-3 w-14 h-14 bg-gradient-to-br from-yellow-300 to-orange-400 rounded-full flex items-center justify-center shadow-xl border-4 border-white/50 animate-bounce"
+                aria-hidden="true"
+              >
                 <Cake className="w-8 h-8 text-white drop-shadow-lg" />
               </div>
 
               {/* Secondary Icons */}
-              <div className="absolute -top-2 -right-2 w-10 h-10 bg-gradient-to-br from-pink-400 to-red-400 rounded-full flex items-center justify-center shadow-lg animate-pulse">
+              <div
+                className="absolute -top-2 -right-2 w-10 h-10 bg-gradient-to-br from-pink-400 to-red-400 rounded-full flex items-center justify-center shadow-lg animate-pulse"
+                aria-hidden="true"
+              >
                 <Gift className="w-5 h-5 text-white" />
               </div>
 
@@ -420,11 +464,20 @@ const Dashboard = () => {
               </div>
 
               {/* Enhanced Decorative Elements */}
-              <div className="absolute inset-0 rounded-2xl border-2 border-white/20 shadow-inner pointer-events-none"></div>
-              <div className="absolute inset-0 rounded-2xl bg-gradient-to-t from-black/10 to-transparent pointer-events-none"></div>
+              <div
+                className="absolute inset-0 rounded-2xl border-2 border-white/20 shadow-inner pointer-events-none"
+                aria-hidden="true"
+              ></div>
+              <div
+                className="absolute inset-0 rounded-2xl bg-gradient-to-t from-black/10 to-transparent pointer-events-none"
+                aria-hidden="true"
+              ></div>
 
               {/* Bottom Glow Effect */}
-              <div className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-4/5 h-4 bg-gradient-to-r from-transparent via-white/30 to-transparent rounded-full blur-sm"></div>
+              <div
+                className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-4/5 h-4 bg-gradient-to-r from-transparent via-white/30 to-transparent rounded-full blur-sm"
+                aria-hidden="true"
+              ></div>
             </div>
           )}
 
@@ -596,7 +649,13 @@ const Dashboard = () => {
                               <div className="flex items-center space-x-1 text-sm text-gray-600 dark:text-gray-400 mb-1">
                                 <Calendar className="w-4 h-4" />
                                 <span>{formatBirthday(birthday.birthdate)}</span>
-                                <span className="text-gray-800">•</span>
+                                {/* Without the dark variant this near-black
+                                    bullet sat on a dark:bg-slate-800 card and
+                                    vanished. Matches the muted text around
+                                    it. */}
+                                <span className="text-gray-800 dark:text-gray-400">
+                                  •
+                                </span>
                                 <span className="capitalize">
                                   {birthday.relation}
                                 </span>
@@ -624,21 +683,49 @@ const Dashboard = () => {
                               </div>
                             </div>
 
-                            <div className="flex items-center space-x-1 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                            {/* `focus-within` as well as `group-hover`: from
+                                sm up these buttons are `opacity-0` but still
+                                in the tab order, so a keyboard user landed on
+                                invisible controls. They now appear on focus
+                                too, each with a ring of its own. `title`
+                                alone was not an accessible name — it is
+                                unreliable for screen readers and invisible to
+                                touch — so both carry an `aria-label` naming
+                                the person they act on.
+
+                                Every reveal is `sm:`-scoped, exactly like the
+                                `sm:opacity-0` it has to override. Tailwind
+                                emits breakpoint utilities in a trailing
+                                `@media` block, so an unprefixed
+                                `focus-within:opacity-100` lands in the
+                                stylesheet *before* `.sm\:opacity-0` and is
+                                left winning on specificity alone. Keeping all
+                                of them in the same block means the reveal
+                                cannot lose on either axis.
+
+                                `sm:focus-within:duration-0` so the keyboard
+                                reveal is instant. The 150ms fade is fine for
+                                a mouse, which is already over the row, but it
+                                leaves a keyboard user looking at a control
+                                that is still `opacity: 0` at the moment it
+                                takes focus. Hover keeps its fade. */}
+                            <div className="flex items-center space-x-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity sm:focus-within:duration-0">
                               <button
                                 onClick={() => {
                                   setEditingBirthday(birthday);
                                   setShowModal(true);
                                 }}
-                                className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
+                                className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-800"
                                 title="Edit Birthday"
+                                aria-label={`Edit ${birthday.name}'s birthday`}
                               >
                                 <Edit3 className="w-4 h-4" />
                               </button>
                               <button
                                 onClick={() => handleDeleteClick(birthday)}
-                                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-800"
                                 title="Delete Birthday"
+                                aria-label={`Delete ${birthday.name}'s birthday`}
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -660,6 +747,9 @@ const Dashboard = () => {
               setShowModal(true);
             }}
             className="lg:hidden fixed bottom-6 right-6 w-14 h-14 bg-purple-600 hover:bg-purple-700 text-white rounded-full shadow-lg flex items-center justify-center z-40 transition-colors"
+            /* Icon-only, so without this it announced as just "button". */
+            aria-label="Add birthday"
+            title="Add birthday"
           >
             <Plus className="w-6 h-6" />
           </button>

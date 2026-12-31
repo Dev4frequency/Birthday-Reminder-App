@@ -1,4 +1,11 @@
 import { Sparkles, Calendar, Bell, Shield, ArrowRight, Gift } from "lucide-react";
+import { Link } from "react-router-dom";
+
+/* Every call to action here was `<a href="/signup"><button>…</button></a>`: a
+   button nested inside a link, which is invalid HTML and leaves assistive tech
+   announcing two overlapping controls for one target. Each is now a single
+   `Link` carrying the button's own classes, which also stops the full-page
+   reload these plain `href`s caused on an internal route. */
 
 const LandingPage = () => {
   return (
@@ -26,14 +33,12 @@ const LandingPage = () => {
               </span>
             </div>
             <div className="flex items-center space-x-4">
-              <a href="/login" className="text-sm font-medium text-gray-300 hover:text-white transition-colors duration-200">
+              <Link to="/login" className="text-sm font-medium text-gray-300 hover:text-white transition-colors duration-200">
                 Sign In
-              </a>
-              <a href="/signup">
-                <button className="px-4 py-2 text-sm bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white rounded-lg font-semibold shadow-[0_0_15px_rgba(124,58,237,0.3)] hover:shadow-[0_0_20px_rgba(124,58,237,0.5)] transition-all duration-200">
-                  Get Started
-                </button>
-              </a>
+              </Link>
+              <Link to="/signup" className="px-4 py-2 text-sm bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white rounded-lg font-semibold shadow-[0_0_15px_rgba(124,58,237,0.3)] hover:shadow-[0_0_20px_rgba(124,58,237,0.5)] transition-all duration-200">
+                Get Started
+              </Link>
             </div>
           </div>
         </div>
@@ -59,12 +64,10 @@ const LandingPage = () => {
           </p>
 
           <div className="flex flex-col sm:flex-row gap-4 justify-center items-center">
-            <a href="/signup">
-              <button className="px-8 py-4 bg-gradient-to-r from-purple-600 via-violet-600 to-blue-600 text-white rounded-xl font-bold shadow-[0_0_25px_rgba(124,58,237,0.4)] hover:shadow-[0_0_35px_rgba(124,58,237,0.7)] transform hover:-translate-y-0.5 transition-all duration-300 flex items-center space-x-2">
-                <span>Start Tracking Birthdays</span>
-                <ArrowRight className="w-5 h-5" />
-              </button>
-            </a>
+            <Link to="/signup" className="px-8 py-4 bg-gradient-to-r from-purple-600 via-violet-600 to-blue-600 text-white rounded-xl font-bold shadow-[0_0_25px_rgba(124,58,237,0.4)] hover:shadow-[0_0_35px_rgba(124,58,237,0.7)] transform hover:-translate-y-0.5 transition-all duration-300 flex items-center space-x-2">
+              <span>Start Tracking Birthdays</span>
+              <ArrowRight aria-hidden="true" className="w-5 h-5" />
+            </Link>
           </div>
         </div>
       </section>
@@ -136,11 +139,12 @@ const LandingPage = () => {
           <p className="text-purple-200/70 mb-10 text-base md:text-lg max-w-lg mx-auto leading-relaxed">
             Join now and set up your list of upcoming birthdays in under two minutes.
           </p>
-          <a href="/signup">
-            <button className="px-8 py-4 bg-white text-purple-950 hover:bg-purple-50 rounded-xl font-bold shadow-[0_0_30px_rgba(255,255,255,0.15)] hover:shadow-[0_0_40px_rgba(255,255,255,0.25)] hover:scale-[1.02] transform transition-all duration-300">
-              Get Started for Free
-            </button>
-          </a>
+          {/* `inline-block` only because an `<a>` is inline by default and a
+              `<button>` is not: without it the vertical padding would stop
+              affecting the line box and the pill would collapse. */}
+          <Link to="/signup" className="inline-block px-8 py-4 bg-white text-purple-950 hover:bg-purple-50 rounded-xl font-bold shadow-[0_0_30px_rgba(255,255,255,0.15)] hover:shadow-[0_0_40px_rgba(255,255,255,0.25)] hover:scale-[1.02] transform transition-all duration-300">
+            Get Started for Free
+          </Link>
         </div>
       </section>
 

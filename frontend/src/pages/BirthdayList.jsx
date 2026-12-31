@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { Dialog, DialogPanel, DialogTitle } from "@headlessui/react";
 import {
   Plus,
   Edit2,
@@ -89,6 +90,13 @@ function BirthdayList() {
   const handleDeleteClick = (birthday) => {
     setBirthdayToDelete(birthday);
     setShowDeleteConfirm(true);
+  };
+
+  // Dismissing the confirm has to be inert while the delete it describes is
+  // still in flight — see `isDeleting` below.
+  const handleDeleteCancel = () => {
+    setShowDeleteConfirm(false);
+    setBirthdayToDelete(null);
   };
 
   const handleDeleteConfirm = async () => {
@@ -218,22 +226,41 @@ function BirthdayList() {
       (a, b) => daysUntilBirthday(a.birthdate) - daysUntilBirthday(b.birthdate)
     );
 
+  // Whether the delete the confirm dialog is describing is already running.
+  // Escape and the backdrop have to be dead while it is, so a destructive
+  // request can't be abandoned halfway by a stray key.
+  const isDeleting = deletingId === birthdayToDelete?._id;
+
   if (loading) return <Loading />;
 
   return (
     <>
-      {/* Delete Confirmation Modal */}
-      {showDeleteConfirm && (
+      {/* Delete Confirmation Modal
+       *
+       * Headless UI's `Dialog` rather than the bare divs this used to be. The
+       * overlay had no `role="dialog"`, no `aria-modal`, nothing naming it, no
+       * focus trap and no Escape — on a destructive action, which is the worst
+       * place to make someone mouse their way out. `Dialog` supplies all of
+       * that plus the scroll lock, and `onClose` is a no-op mid-delete for the
+       * same reason `useModalDismiss` takes a `busy` flag. The classes and
+       * copy below are unchanged; only the element types are. */}
+      <Dialog
+        open={showDeleteConfirm}
+        onClose={isDeleting ? () => {} : handleDeleteCancel}
+      >
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-xl p-6 max-w-md w-full shadow-xl border border-gray-200 dark:border-gray-700">
+          <DialogPanel className="bg-white dark:bg-gray-900 rounded-xl p-6 max-w-md w-full shadow-xl border border-gray-200 dark:border-gray-700">
             <div className="flex items-center space-x-3 mb-4">
               <div className="w-10 h-10 bg-red-50 dark:bg-red-900/20 rounded-lg flex items-center justify-center">
                 <Trash2 className="w-5 h-5 text-red-600 dark:text-red-400" />
               </div>
               <div>
-                <h3 className="text-lg font-semibold text-gray-900 dark:text-white">
+                <DialogTitle
+                  as="h3"
+                  className="text-lg font-semibold text-gray-900 dark:text-white"
+                >
                   Delete Birthday
-                </h3>
+                </DialogTitle>
                 <p className="text-sm text-gray-500 dark:text-gray-400">
                   This action cannot be undone
                 </p>
@@ -245,20 +272,17 @@ function BirthdayList() {
             </p>
             <div className="flex space-x-3">
               <button
-                onClick={() => {
-                  setShowDeleteConfirm(false);
-                  setBirthdayToDelete(null);
-                }}
+                onClick={handleDeleteCancel}
                 className="flex-1 px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
               >
                 Cancel
               </button>
               <button
                 onClick={handleDeleteConfirm}
-                disabled={deletingId === birthdayToDelete?._id}
+                disabled={isDeleting}
                 className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors flex items-center justify-center space-x-2"
               >
-                {deletingId === birthdayToDelete?._id ? (
+                {isDeleting ? (
                   <>
                     <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
                     <span>Deleting...</span>
@@ -268,9 +292,9 @@ function BirthdayList() {
                 )}
               </button>
             </div>
-          </div>
+          </DialogPanel>
         </div>
-      )}
+      </Dialog>
 
       <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
         <div className="max-w-6xl mx-auto p-4 lg:p-6 pb-20 lg:pb-8">
@@ -305,10 +329,23 @@ function BirthdayList() {
           {/* Search + Filters */}
           <div className="bg-white dark:bg-gray-800 rounded-lg p-5 mb-6 border border-gray-200 dark:border-gray-700 shadow-sm">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-              {/* Search */}
+              {/* Search
+               *
+               * The three controls in this row were named only by the
+               * decorative icon sitting next to them: the selects had no
+               * accessible name at all, and this input had a placeholder,
+               * which is not one — it disappears the moment you type and is
+               * not exposed as a label. Each now has a real `<label>` tied to
+               * it by `htmlFor`, kept `sr-only` so nothing moves on screen.
+               * A label rather than `aria-label` because it is also a click
+               * target and a speech-control handle for sighted users. */}
               <div className="relative lg:col-span-2">
+                <label htmlFor="birthday-search" className="sr-only">
+                  Search birthdays by name or note
+                </label>
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
                 <input
+                  id="birthday-search"
                   type="text"
                   placeholder="Search by name or notes..."
                   value={searchTerm}
@@ -319,8 +356,12 @@ function BirthdayList() {
 
               {/* Month Filter */}
               <div className="relative">
+                <label htmlFor="birthday-month-filter" className="sr-only">
+                  Filter by birth month
+                </label>
                 <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 <select
+                  id="birthday-month-filter"
                   value={filterMonth}
                   onChange={(e) => setFilterMonth(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-gray-900 dark:text-white appearance-none cursor-pointer"
@@ -336,8 +377,12 @@ function BirthdayList() {
 
               {/* Relation Filter */}
               <div className="relative">
+                <label htmlFor="birthday-relation-filter" className="sr-only">
+                  Filter by relation
+                </label>
                 <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 <select
+                  id="birthday-relation-filter"
                   value={filterRelation}
                   onChange={(e) => setFilterRelation(e.target.value)}
                   className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-gray-900 dark:text-white appearance-none cursor-pointer"
@@ -509,18 +554,44 @@ function BirthdayList() {
                           </div>
                         </div>
 
-                        <div className="flex items-center space-x-1 ml-4 sm:opacity-0 group-hover:opacity-100 transition-opacity">
+                        {/* `focus-within` as well as `group-hover`: from sm up
+                            these buttons are `opacity-0` but still in the tab
+                            order, so a keyboard user landed on invisible
+                            controls. They now appear on focus too, each with a
+                            ring of its own. `title` alone was not an
+                            accessible name — it is unreliable for screen
+                            readers and invisible to touch — so both carry an
+                            `aria-label` naming the person they act on.
+
+                            Every reveal is `sm:`-scoped, exactly like the
+                            `sm:opacity-0` it has to override. Tailwind emits
+                            breakpoint utilities in a trailing `@media` block,
+                            so an unprefixed `focus-within:opacity-100` lands
+                            in the stylesheet *before* `.sm\:opacity-0` and is
+                            left winning on specificity alone. Keeping all of
+                            them in the same block means the reveal cannot
+                            lose on either axis.
+
+                            `sm:focus-within:duration-0` so the keyboard
+                            reveal is instant. The 150ms fade is fine for a
+                            mouse, which is already over the row, but it
+                            leaves a keyboard user looking at a control that
+                            is still `opacity: 0` at the moment it takes
+                            focus. Hover keeps its fade. */}
+                        <div className="flex items-center space-x-1 ml-4 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity sm:focus-within:duration-0">
                           <button
                             onClick={() => handleEditBirthday(birthday)}
-                            className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors"
+                            className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
                             title="Edit Birthday"
+                            aria-label={`Edit ${birthday.name}'s birthday`}
                           >
                             <Edit2 className="w-4 h-4" />
                           </button>
                           <button
                             onClick={() => handleDeleteClick(birthday)}
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors"
+                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
                             title="Delete Birthday"
+                            aria-label={`Delete ${birthday.name}'s birthday`}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -537,6 +608,9 @@ function BirthdayList() {
           <button
             onClick={handleAddBirthday}
             className="lg:hidden fixed bottom-6 right-6 w-14 h-14 bg-purple-600 hover:bg-purple-700 text-white rounded-full shadow-lg flex items-center justify-center z-40 transition-colors"
+            /* Icon-only, so without this it announced as just "button". */
+            aria-label="Add birthday"
+            title="Add birthday"
           >
             <Plus className="w-6 h-6" />
           </button>

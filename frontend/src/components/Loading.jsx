@@ -1,6 +1,19 @@
 const Loading = () => {
   return (
-    <div className="fixed inset-0 flex flex-col items-center justify-center bg-gray-50 dark:bg-gray-900 z-50">
+    /* This covers the whole viewport and announced nothing: no role, no live
+       region, no `aria-busy`, so a screen reader sat in silence through every
+       page load. `role="status"` with a polite live region announces the wait
+       without stealing focus. */
+    <div
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+      className="fixed inset-0 flex flex-col items-center justify-center bg-gray-50 dark:bg-gray-900 z-50"
+    >
+      {/* Said out loud, not drawn: the visible copy below is split across a
+          heading and a paragraph and reads oddly on its own. */}
+      <span className="sr-only">Loading, please wait…</span>
+
       {/* Main Loading Content */}
       <div className="relative flex flex-col items-center space-y-8">
         {/* App Icon */}
@@ -11,7 +24,10 @@ const Loading = () => {
         </div>
 
         {/* Simple Loading Spinner */}
-        <div className="w-8 h-8 border-2 border-gray-300 dark:border-gray-600 border-t-blue-600 dark:border-t-blue-400 rounded-full animate-spin"></div>
+        <div
+          aria-hidden="true"
+          className="w-8 h-8 border-2 border-gray-300 dark:border-gray-600 border-t-blue-600 dark:border-t-blue-400 rounded-full animate-spin"
+        ></div>
 
         {/* App Name */}
         <div className="text-center space-y-3">
@@ -24,7 +40,7 @@ const Loading = () => {
         </div>
 
         {/* Simple Progress Indicator */}
-        <div className="flex space-x-1">
+        <div aria-hidden="true" className="flex space-x-1">
           <div className="w-2 h-2 bg-blue-600 dark:bg-blue-400 rounded-full animate-pulse"></div>
           <div
             className="w-2 h-2 bg-blue-600 dark:bg-blue-400 rounded-full animate-pulse"
