@@ -13,13 +13,33 @@ const toUTCMidnight = (date) =>
   );
 
 /**
+ * A duplicate that the unique index caught rather than this controller.
+ *
+ * `findDuplicate` below reads, decides, and only then writes, which can never
+ * be an answer to "does this already exist" — two requests arriving together
+ * both read "no" and both insert. The collection used to hold three rows named
+ * "Race Condition", written in the same second, proving exactly that.
+ *
+ * So the rule is enforced by a unique index on `(userId, nameKey, birthdate)`
+ * (see `models/Birthday.js`), and the loser of that race lands here. It gets
+ * the same 409 and the same wording as the pre-check, because from the user's
+ * side nothing unusual happened: they pressed the button twice.
+ */
+const isDuplicateKeyError = (error) =>
+  error?.code === 11000 && /nameKey/.test(JSON.stringify(error?.keyPattern ?? error?.keyValue ?? {}));
+
+const duplicateResponse = (res, name) =>
+  res.status(409).json({
+    message: `${name} is already saved with that birth date.`,
+  });
+
+/**
  * Is this the same person, already saved?
  *
- * Checked in the controller rather than enforced by a unique index, because
- * accounts created before this check may already hold duplicates and building
- * a unique index over them would fail at deploy time. Two simultaneous
- * identical requests could still slip through; the cost of that is one
- * duplicate row, which the user can delete.
+ * The *friendly* half of the check: it exists to name the person in the
+ * message — "Mum is already saved with that birth date" rather than a bare
+ * conflict — and to avoid spending a Cloudinary upload on a request that is
+ * going to be refused. The index above is the half that cannot be raced.
  */
 const findDuplicate = async (userId, name, birthdate, excludeId) => {
   // Anything that isn't a plain string can't be a name we stored, and must not
@@ -158,6 +178,10 @@ export const addBirthday = async (req, res) => {
       ...(photo.warning ? { photoWarning: photo.warning } : {}),
     });
   } catch (error) {
+    // The index won the race this controller's pre-check cannot.
+    if (isDuplicateKeyError(error)) {
+      return duplicateResponse(res, String(req.body?.name ?? "That birthday").trim());
+    }
     respondToError(res, error, "Couldn't save that birthday.");
   }
 };
@@ -166,11 +190,30 @@ export const addBirthday = async (req, res) => {
  * @desc Get all birthdays for logged‑in user
  * @route GET /api/birthdays
  */
+/**
+ * Everything the list and dashboard actually read. `nameKey` is `select:false`
+ * and `__v` is Mongoose's bookkeeping; neither belongs in a response.
+ */
+const LIST_FIELDS =
+  "name birthdate relation note imageUrl cloudinaryId notifyBeforeDays createdAt updatedAt userId";
+
+/**
+ * The most birthdays one response will carry.
+ *
+ * Not pagination — the client holds the whole list and filters it in the
+ * browser, so paging would mean rewriting both pages. This is a ceiling, so
+ * that one account cannot make the server assemble an unbounded response.
+ * Far above anything a person reaches by hand; if someone ever does, the
+ * answer is real pagination, not a bigger number.
+ */
+const LIST_LIMIT = 1000;
+
 export const getBirthdays = async (req, res) => {
   try {
-    const birthdays = await Birthday.find({ userId: req.user.id }).sort({
-      birthdate: 1,
-    });
+    const birthdays = await Birthday.find({ userId: req.user.id }, LIST_FIELDS)
+      .sort({ birthdate: 1 })
+      .limit(LIST_LIMIT)
+      .lean();
     res.status(200).json(birthdays);
   } catch (error) {
     respondToError(res, error, "Couldn't load your birthdays.");
@@ -274,6 +317,9 @@ export const updateBirthday = async (req, res) => {
       ...(photo.warning ? { photoWarning: photo.warning } : {}),
     });
   } catch (error) {
+    if (isDuplicateKeyError(error)) {
+      return duplicateResponse(res, String(req.body?.name ?? "That birthday").trim());
+    }
     respondToError(res, error, "Couldn't update that birthday.");
   }
 };

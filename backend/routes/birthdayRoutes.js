@@ -33,7 +33,24 @@ const writeLimiter = rateLimit({
 });
 
 // Protected routes → must be logged in
-router.get("/", authMiddleware, getBirthdays);
+/**
+ * Reads are cheap but not free, and this was the only route on this file with
+ * no ceiling at all. Generous enough that no real client notices — the app
+ * refetches the list after every mutation — and low enough that a loop cannot
+ * make the server assemble the same payload thousands of times a minute.
+ */
+const readLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: "draft-7",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "That's a lot of requests at once. Please try again shortly.",
+  },
+});
+
+router.get("/", authMiddleware, readLimiter, getBirthdays);
 router.post(
   "/",
   authMiddleware,

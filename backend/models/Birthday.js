@@ -164,9 +164,62 @@ const birthdaySchema = new mongoose.Schema(
     lastNotifiedOn: {
       type: String,
       default: null,
+      // The claim query filters on this for every birthday the job considers.
+      index: true,
+    },
+    /**
+     * `name`, lower-cased and with internal whitespace collapsed. Derived,
+     * never sent by a client and never read by one.
+     *
+     * It exists so the *database* can enforce "this person is already saved",
+     * rather than leaving it to a check in the controller. That check reads,
+     * decides, and only then writes, so two requests arriving together both
+     * read "not there" and both insert. The collection proves it: three rows
+     * named "Race Condition" with the same timestamp to the second.
+     *
+     * A unique index on `name` itself would enforce a *weaker* rule than the
+     * controller already applies, because MongoDB compares "Mum" and "mum" as
+     * different values — and this collection holds "Mum", "mum" and "MUM" for
+     * one user. Normalising first means the index enforces exactly the rule the
+     * application does, not an approximation of it.
+     */
+    nameKey: {
+      type: String,
+      select: false,
     },
   },
   { timestamps: true }
+);
+
+/** The one definition of "the same name", shared by the index and the lookup. */
+export const toNameKey = (value) =>
+  typeof value === "string"
+    ? value.trim().replace(/\s+/g, " ").toLowerCase()
+    : "";
+
+// On `validate` rather than `save`, so the value is already present when the
+// unique index is consulted — and so `doc.validate()` on its own, which both
+// controllers call before touching the database, sees the document the save
+// will actually write.
+birthdaySchema.pre("validate", function deriveNameKey() {
+  this.nameKey = toNameKey(this.name);
+});
+
+/**
+ * The backstop the controller's check cannot be.
+ *
+ * Partial, because rows written before `nameKey` existed do not have one, and a
+ * plain unique index would treat every one of them as the same `null` and
+ * refuse to build. New and migrated rows are covered; any legacy row left
+ * behind is ignored rather than blocking a deploy.
+ */
+birthdaySchema.index(
+  { userId: 1, nameKey: 1, birthdate: 1 },
+  {
+    unique: true,
+    name: "uniq_user_nameKey_birthdate",
+    partialFilterExpression: { nameKey: { $type: "string" } },
+  }
 );
 
 const BirthdayModel = mongoose.model("Birthday", birthdaySchema);

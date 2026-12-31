@@ -185,32 +185,69 @@ export const deleteAccount = async (req, res) => {
       "cloudinaryId"
     ).lean();
 
-    // Photos first: if this half fails we would rather retry a delete than
-    // leave orphaned images with no record of which account owned them.
-    if (isCloudinaryConfigured()) {
-      for (const birthday of birthdays) {
-        if (!birthday.cloudinaryId) continue;
-        try {
-          await cloudinary.uploader.destroy(birthday.cloudinaryId);
-        } catch (error) {
-          // Logged, not fatal. A leftover image must not block a person's
-          // right to have their account removed.
-          console.error(
-            `⚠️ Could not delete image ${birthday.cloudinaryId}:`,
-            error.message
-          );
-        }
-      }
-    }
-
-    await Birthday.deleteMany({ userId: req.user.id });
+    /**
+     * The account record goes first, and that ordering is the whole design.
+     *
+     * There is no transaction to be had here — multi-document transactions
+     * need a replica set, and this deploys against a standalone — so the
+     * question is not "how do we make this atomic" but "which half-finished
+     * state is the least bad". Previously the birthdays went first, which
+     * meant a failure in between left somebody still holding an account whose
+     * contents had been destroyed: the worst of both outcomes, and the one
+     * they did not ask for.
+     *
+     * Deleting the user first inverts that. If the second half fails, the
+     * account is gone — which is precisely what was requested — and what
+     * remains is unreachable rows that no session can authenticate to, which a
+     * sweep can collect later. The user's intent is honoured either way.
+     */
     const deleted = await UserModel.findByIdAndDelete(req.user.id);
-
     if (!deleted) {
       return res.status(404).json({ success: false, message: "User not found" });
     }
 
-    console.log(`🗑️ Account deleted, with ${birthdays.length} birthday(s).`);
+    // From here the account no longer exists, so nothing below may turn into a
+    // failure response: the deletion has already happened and saying otherwise
+    // would invite the user to try again at something already done.
+    const removed = await Birthday.deleteMany({ userId: req.user.id }).catch(
+      (error) => {
+        console.error(
+          `⚠️ Account ${req.user.id} was deleted but its birthdays were not:`,
+          error.message
+        );
+        return { deletedCount: 0 };
+      }
+    );
+
+    /**
+     * Photos are cleaned up concurrently rather than one at a time.
+     *
+     * An account with sixty photos meant sixty sequential round trips to
+     * Cloudinary inside a single request, which is how a delete that should
+     * take a moment ends up timing out — and a timeout here looks to the user
+     * like their deletion failed, when the account is already gone.
+     *
+     * Capped, because "all at once" is its own way of failing.
+     */
+    if (isCloudinaryConfigured()) {
+      const ids = birthdays.map((b) => b.cloudinaryId).filter(Boolean);
+      const BATCH = 10;
+      for (let i = 0; i < ids.length; i += BATCH) {
+        await Promise.all(
+          ids.slice(i, i + BATCH).map((id) =>
+            cloudinary.uploader.destroy(id).catch((error) =>
+              // Logged, not fatal. A leftover image must not block a person's
+              // right to have their account removed.
+              console.error(`⚠️ Could not delete image ${id}:`, error.message)
+            )
+          )
+        );
+      }
+    }
+
+    console.log(
+      `🗑️ Account deleted, with ${removed.deletedCount}/${birthdays.length} birthday(s).`
+    );
 
     return res.status(200).json({
       success: true,

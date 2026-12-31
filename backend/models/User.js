@@ -87,6 +87,10 @@ const userSchema = new mongoose.Schema(
     notificationsEnabled: {
       type: Boolean,
       default: true,
+      // Indexed because the reminder job filters on it on every single run —
+      // hourly, forever — and without this that is a full collection scan each
+      // time, growing with every account that ever signs up.
+      index: true,
     },
     /**
      * How many days' notice to put on a *newly added* birthday.
@@ -142,11 +146,28 @@ const userSchema = new mongoose.Schema(
       type: String,
       default: null,
       select: false,
+      // Every password reset looks an account up by this value, and it is the
+      // only field in that query. Sparse, because the overwhelming majority of
+      // accounts have none and there is no reason to index a column of nulls.
+      index: true,
+      sparse: true,
     },
     resetTokenExpiresAt: {
       type: Date,
       default: null,
       select: false,
+      /**
+       * Indexed, but deliberately **not** a TTL index.
+       *
+       * A TTL index deletes the *document* when the date passes, and the
+       * document here is the user's entire account — so `expireAfterSeconds`
+       * on this field would quietly delete everyone who ever requested a
+       * password reset and didn't use it. The index exists so that finding
+       * and clearing stale tokens is cheap when something does so; expiry is
+       * already enforced at read time by `resetPassword`, which matches on
+       * `resetTokenExpiresAt: { $gt: now }`.
+       */
+      index: true,
     },
   },
   {

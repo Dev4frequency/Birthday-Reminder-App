@@ -23,8 +23,15 @@ const authMiddleware = async (req, res, next) => {
     // Verify token
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
-    // Check if user still exists in the database
-    const user = await User.findById(decoded.userId);
+    // Check if user still exists in the database.
+    //
+    // Projected, because this runs on every authenticated request and only
+    // three fields are read from it. Unprojected it pulled the whole document
+    // — including `unsubscribeToken`, a credential — into memory on every call
+    // to every endpoint, to use an id, an email and a name.
+    const user = await User.findById(decoded.userId).select(
+      "email name passwordChangedAt"
+    );
 
     if (!user) {
       return res.status(401).json({

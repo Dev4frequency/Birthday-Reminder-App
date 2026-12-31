@@ -358,12 +358,20 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
       if (!force) {
         const won = [];
         for (const reminder of reminders) {
+          // `returnDocument: "before"` and the projection together are what
+          // make the rollback below possible: the value being overwritten is
+          // only knowable here, at the moment it is overwritten.
           const document = await Birthday.findOneAndUpdate(
             { _id: reminder.id, lastNotifiedOn: { $ne: todayKey } },
             { $set: { lastNotifiedOn: todayKey } },
-            { new: false, projection: { _id: 1 } }
+            {
+              returnDocument: "before",
+              projection: { _id: 1, lastNotifiedOn: 1 },
+            }
           );
-          if (document) won.push(reminder);
+          if (document) {
+            won.push({ ...reminder, previousNotifiedOn: document.lastNotifiedOn ?? null });
+          }
         }
         claimed = won;
       }
@@ -395,10 +403,25 @@ export const runBirthdayReminders = async ({ force = false } = {}) => {
         // Release only what this run claimed, and only if it still holds it,
         // so a later run retries today rather than recording a delivery that
         // never happened.
+        //
+        // Each row is restored to the value this run replaced, not to `null`.
+        // Writing `null` was a quiet data loss: `lastNotifiedOn` is the record
+        // of when this birthday was last announced, so a send that failed today
+        // erased the fact that one succeeded last year — and the proof of it
+        // was gone precisely when something had already gone wrong. Different
+        // rows carry different previous values, so this is a bulkWrite rather
+        // than one updateMany.
         if (!force) {
-          await Birthday.updateMany(
-            { _id: { $in: claimed.map((r) => r.id) }, lastNotifiedOn: todayKey },
-            { $set: { lastNotifiedOn: null } }
+          await Birthday.bulkWrite(
+            claimed.map((reminder) => ({
+              updateOne: {
+                filter: { _id: reminder.id, lastNotifiedOn: todayKey },
+                update: {
+                  $set: { lastNotifiedOn: reminder.previousNotifiedOn ?? null },
+                },
+              },
+            })),
+            { ordered: false }
           ).catch((rollbackError) =>
             console.error(
               "❌ Could not release the reminder claim:",
