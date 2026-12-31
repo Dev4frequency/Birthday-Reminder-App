@@ -34,6 +34,43 @@ import {
 
 const UPCOMING_WINDOW_DAYS = 30;
 
+/**
+ * One stat tile.
+ *
+ * The three tiles were three hand-written copies of the same markup, which is
+ * why only one of them would ever have been taught to say "I don't know". A
+ * `null` value means exactly that, and renders an em dash rather than a digit.
+ */
+const StatCard = ({ label, value, icon, tint }) => (
+  <div className="bg-white dark:bg-slate-800 p-5 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700">
+    <div className="flex items-center justify-between">
+      <div>
+        <p className="text-gray-600 dark:text-gray-400 text-sm font-medium">
+          {label}
+        </p>
+        {value === null ? (
+          <p
+            className="text-2xl font-semibold text-gray-400 dark:text-gray-500 mt-1"
+            title="We couldn't load your birthdays, so this count is unknown."
+          >
+            —<span className="sr-only">unknown</span>
+          </p>
+        ) : (
+          <p className="text-2xl font-semibold text-gray-900 dark:text-white mt-1">
+            {value}
+          </p>
+        )}
+      </div>
+      <div
+        className={`w-12 h-12 ${tint} rounded-lg flex items-center justify-center`}
+        aria-hidden="true"
+      >
+        {icon}
+      </div>
+    </div>
+  </div>
+);
+
 const Dashboard = () => {
   const { user, loadingUser, setUser } = useAuth();
   const [birthdays, setBirthdays] = useState([]);
@@ -183,6 +220,21 @@ const Dashboard = () => {
     return first.charAt(0).toUpperCase() + first.slice(1).toLowerCase();
   })();
 
+  /**
+   * Whether the numbers on this page are actually known.
+   *
+   * `birthdays` starts as `[]` and stays `[]` when the fetch fails, so every
+   * count derived from it read zero — and the page stated that zero as fact,
+   * in large type, directly above a panel admitting the load had failed. For a
+   * reminder app that is the worst available wrong answer: "Total Birthdays 0"
+   * to someone with forty saved reads as data loss, not as a network error.
+   *
+   * The condition matches the one BirthdayList already uses: a failure only
+   * hides the counts when there is nothing to show. If rows from an earlier
+   * successful load are still on screen, their counts are real and stay.
+   */
+  const countsAreKnown = !error || birthdays.length > 0;
+
   if (loading) return <Loading />;
 
   return (
@@ -255,11 +307,18 @@ const Dashboard = () => {
               </h1>
             </div>
             <p className="text-white/90">
-              You have{" "}
-              <span className="font-semibold text-yellow-300">
-                {upcomingBirthdays.length}
-              </span>{" "}
-              upcoming birthdays in the next 30 days
+              {countsAreKnown ? (
+                <>
+                  You have{" "}
+                  <span className="font-semibold text-yellow-300">
+                    {upcomingBirthdays.length}
+                  </span>{" "}
+                  upcoming {upcomingBirthdays.length === 1 ? "birthday" : "birthdays"}{" "}
+                  in the next 30 days
+                </>
+              ) : (
+                "We couldn't load your birthdays just now — they're safe, this page just couldn't reach them."
+              )}
             </p>
             {todaysBirthdays.length > 0 && (
               <div className="mt-4 p-4 bg-white/15 rounded-lg border border-white/20">
@@ -371,53 +430,30 @@ const Dashboard = () => {
 
           {/* Stats Cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
-            <div className="bg-white dark:bg-slate-800 p-5 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-gray-600 dark:text-gray-400 text-sm font-medium">
-                    Total Birthdays
-                  </p>
-                  <p className="text-2xl font-semibold text-gray-900 dark:text-white mt-1">
-                    {birthdays.length}
-                  </p>
-                </div>
-                <div className="w-12 h-12 bg-pink-100 dark:bg-pink-900/20 rounded-lg flex items-center justify-center">
-                  <Calendar className="w-6 h-6 text-pink-600 dark:text-pink-400" />
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-800 p-5 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-gray-600 dark:text-gray-400 text-sm font-medium">
-                    Upcoming
-                  </p>
-                  <p className="text-2xl font-semibold text-gray-900 dark:text-white mt-1">
-                    {upcomingBirthdays.length}
-                  </p>
-                </div>
-                <div className="w-12 h-12 bg-green-100 dark:bg-green-900/20 rounded-lg flex items-center justify-center">
-                  <Gift className="w-6 h-6 text-green-600 dark:text-green-400" />
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-white dark:bg-slate-800 p-5 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-gray-600 dark:text-gray-400 text-sm font-medium">
-                    Today
-                  </p>
-                  <p className="text-2xl font-semibold text-gray-900 dark:text-white mt-1">
-                    {todaysBirthdays.length}
-                  </p>
-                </div>
-                <div className="w-12 h-12 bg-blue-100 dark:bg-blue-900/20 rounded-lg flex items-center justify-center">
-                  <Cake className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                </div>
-              </div>
-            </div>
+            <StatCard
+              label="Total Birthdays"
+              value={countsAreKnown ? birthdays.length : null}
+              tint="bg-pink-100 dark:bg-pink-900/20"
+              icon={
+                <Calendar className="w-6 h-6 text-pink-600 dark:text-pink-400" />
+              }
+            />
+            <StatCard
+              label="Upcoming"
+              value={countsAreKnown ? upcomingBirthdays.length : null}
+              tint="bg-green-100 dark:bg-green-900/20"
+              icon={
+                <Gift className="w-6 h-6 text-green-600 dark:text-green-400" />
+              }
+            />
+            <StatCard
+              label="Today"
+              value={countsAreKnown ? todaysBirthdays.length : null}
+              tint="bg-blue-100 dark:bg-blue-900/20"
+              icon={
+                <Cake className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+              }
+            />
           </div>
 
           {/* Action Buttons */}
@@ -468,26 +504,45 @@ const Dashboard = () => {
           {!loading && !error && (
             <div className="space-y-4">
               {upcomingBirthdays.length === 0 ? (
+                /* Two different situations wore the same message. Someone with
+                   forty birthdays, none of them inside the next thirty days,
+                   was told to "add some birthdays to get started" and offered
+                   an "Add Your First Birthday" button — which is both wrong
+                   and faintly insulting to a full list. */
                 <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700">
                   <div className="w-16 h-16 bg-purple-100 dark:bg-purple-900/20 rounded-full flex items-center justify-center mx-auto mb-4">
                     <Gift className="w-8 h-8 text-purple-600 dark:text-purple-400" />
                   </div>
                   <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-2">
-                    No upcoming birthdays
+                    {birthdays.length === 0
+                      ? "No birthdays saved yet"
+                      : "Nothing in the next 30 days"}
                   </h3>
                   <p className="text-gray-600 dark:text-gray-400 mb-6">
-                    Start celebrating! Add some birthdays to get started.
+                    {birthdays.length === 0
+                      ? "Start celebrating! Add some birthdays to get started."
+                      : `All ${birthdays.length} of your birthdays are further out. You'll get a reminder before each one.`}
                   </p>
-                  <button
-                    onClick={() => {
-                      setEditingBirthday(null);
-                      setShowModal(true);
-                    }}
-                    className="inline-flex items-center space-x-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
-                  >
-                    <Plus className="w-5 h-5" />
-                    <span className="font-medium">Add Your First Birthday</span>
-                  </button>
+                  {birthdays.length === 0 ? (
+                    <button
+                      onClick={() => {
+                        setEditingBirthday(null);
+                        setShowModal(true);
+                      }}
+                      className="inline-flex items-center space-x-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+                    >
+                      <Plus className="w-5 h-5" />
+                      <span className="font-medium">Add Your First Birthday</span>
+                    </button>
+                  ) : (
+                    <button
+                      onClick={() => navigate("/birthdays")}
+                      className="inline-flex items-center space-x-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+                    >
+                      <Calendar className="w-5 h-5" />
+                      <span className="font-medium">View All Birthdays</span>
+                    </button>
+                  )}
                 </div>
               ) : (
                 upcomingBirthdays.map((birthday) => {
