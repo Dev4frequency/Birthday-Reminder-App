@@ -12,6 +12,7 @@ import Settings from "./pages/Settings";
 import LandingPage from "./pages/LandingPage";
 import ForgotPasswordPage from "./pages/ForgotPasswordPage";
 import ResetPasswordPage from "./pages/ResetPasswordPage";
+import VerifyEmailPage from "./pages/VerifyEmailPage";
 import { ToastContainer } from "react-toastify";
 import { GOOGLE_CLIENT_ID, isGoogleAuthEnabled } from "./config/auth";
 
@@ -85,6 +86,11 @@ const App = () => {
               path="/reset-password/:token"
               element={<ResetPasswordPage />}
             />
+            {/* Also outside PublicRoute, and for the same reason: this link is
+                opened on whichever device holds the inbox, which is often one
+                that is already signed in. Bouncing it to /home would throw the
+                single-use token away. */}
+            <Route path="/verify-email/:token" element={<VerifyEmailPage />} />
             <Route path="*" element={<Navigate to="/signup" />} />
           </Route>
         </Routes>

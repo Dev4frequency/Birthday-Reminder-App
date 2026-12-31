@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { User, Bell, Download, Trash2, Save, Loader2 } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
+import { resendVerification } from "../services/authService.js";
 import {
   deleteAccount,
   updateDob,
@@ -59,6 +60,25 @@ const Settings = () => {
   // Reported by the server: a Google-linked account may or may not have a
   // password, and the client has no way to tell on its own.
   const hasPassword = Boolean(user?.hasPassword);
+  const [resending, setResending] = useState(false);
+
+  /**
+   * Someone who never saw the confirmation email, or whose link expired, had
+   * no way back: the server would not mail them, and nothing in the app said
+   * why or offered a second link. Reminders simply never arrived and the page
+   * stayed silent about it.
+   */
+  const handleResend = async () => {
+    try {
+      setResending(true);
+      const result = await resendVerification();
+      handleSuccess(result.message ?? "Confirmation link sent.");
+    } catch (error) {
+      handleError(error.message);
+    } finally {
+      setResending(false);
+    }
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -244,6 +264,36 @@ const Settings = () => {
               </p>
             </div>
           </SectionCard>
+
+          {/* The reminder job only mails confirmed addresses, so an
+              unconfirmed one means no reminders at all — which the user has
+              no way of discovering unless the page says so. */}
+          {user && !user.emailVerified && (
+            <div
+              role="status"
+              className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-700 rounded-lg p-5"
+            >
+              <h3 className="text-base font-semibold text-yellow-900 dark:text-yellow-200 mb-1">
+                Confirm your email to start getting reminders
+              </h3>
+              <p className="text-sm text-yellow-800 dark:text-yellow-300 mb-4">
+                We sent a link to <strong>{user.email}</strong>. Until it's
+                confirmed we won't send birthday reminders there — your
+                birthdays are saved and safe either way.
+              </p>
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={resending}
+                className="inline-flex items-center gap-2 px-4 py-2 bg-yellow-600 hover:bg-yellow-700 disabled:bg-yellow-400 text-white text-sm rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-500 focus-visible:ring-offset-2"
+              >
+                {resending && (
+                  <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin motion-reduce:animate-none" />
+                )}
+                <span>{resending ? "Sending…" : "Send the link again"}</span>
+              </button>
+            </div>
+          )}
 
           {/* Notifications */}
           <SectionCard
