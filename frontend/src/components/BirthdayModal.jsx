@@ -13,6 +13,10 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "../context/useAuth.js";
+import {
+  RELATIONS,
+  relationOptionLabel,
+} from "../constants/relations.js";
 
 /**
  * One labelled field, with its error wired to its input.
@@ -459,15 +463,16 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors text-gray-900 dark:text-white"
             >
               <option value="">Select Relationship</option>
-              <option value="Family">👨‍👩‍👧‍👦 Family</option>
-              <option value="Friend">👥 Friend</option>
-              <option value="Colleague">💼 Colleague</option>
-              {/* The schema has always accepted Relative; only the form left it
-                  out, so an existing birthday saved as one could not be edited
-                  without silently changing the relationship to something else. */}
-              <option value="Relative">👪 Relative</option>
-              <option value="Partner">💕 Partner</option>
-              <option value="Other">🤝 Other</option>
+              {/* One list, shared with the filter on the list page and with the
+                  badge styling. It used to be written out here by hand, in a
+                  different order from the filter, and missing Relative — so a
+                  birthday already saved as one could not be edited without
+                  silently changing its relationship to something else. */}
+              {RELATIONS.map((relation) => (
+                <option key={relation.value} value={relation.value}>
+                  {relationOptionLabel(relation)}
+                </option>
+              ))}
             </select>
           </Field>
 

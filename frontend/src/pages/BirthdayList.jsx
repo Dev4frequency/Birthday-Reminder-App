@@ -30,6 +30,12 @@ import {
   daysUntilBirthday,
   formatBirthday,
 } from "../utils/dates.js";
+import {
+  RELATIONS,
+  relationConfig,
+  relationOptionLabel,
+} from "../constants/relations.js";
+import { Button } from "../components/ui/index.js";
 
 function BirthdayList() {
   const [birthdays, setBirthdays] = useState([]);
@@ -164,50 +170,6 @@ function BirthdayList() {
     "December",
   ];
 
-  const getRelationConfig = (relation) => {
-    const configs = {
-      Friend: {
-        bg: "from-blue-400/10 to-cyan-400/10 dark:from-blue-600/20 dark:to-cyan-600/20",
-        text: "text-blue-700 dark:text-blue-300",
-        border: "border-blue-200 dark:border-blue-600/30",
-        icon: "👥",
-      },
-      Family: {
-        bg: "from-green-400/10 to-emerald-400/10 dark:from-green-600/20 dark:to-emerald-600/20",
-        text: "text-green-700 dark:text-green-300",
-        border: "border-green-200 dark:border-green-600/30",
-        icon: "👨‍👩‍👧‍👦",
-      },
-      Colleague: {
-        bg: "from-yellow-400/10 to-orange-400/10 dark:from-yellow-600/20 dark:to-orange-600/20",
-        text: "text-yellow-700 dark:text-yellow-300",
-        border: "border-yellow-200 dark:border-yellow-600/30",
-        icon: "💼",
-      },
-      // Relative has always been a valid relation in the schema, but had no
-      // entry here, so one fell through to Other's grey badge and 🤝 icon while
-      // the label still read "Relative".
-      Relative: {
-        bg: "from-teal-400/10 to-cyan-400/10 dark:from-teal-600/20 dark:to-cyan-600/20",
-        text: "text-teal-700 dark:text-teal-300",
-        border: "border-teal-200 dark:border-teal-600/30",
-        icon: "👪",
-      },
-      Partner: {
-        bg: "from-pink-400/10 to-rose-400/10 dark:from-pink-600/20 dark:to-rose-600/20",
-        text: "text-pink-700 dark:text-pink-300",
-        border: "border-pink-200 dark:border-pink-600/30",
-        icon: "💕",
-      },
-      Other: {
-        bg: "from-gray-400/10 to-surface-400/10 dark:from-gray-600/20 dark:to-surface-600/20",
-        text: "text-gray-700 dark:text-gray-300",
-        border: "border-gray-200 dark:border-gray-600/30",
-        icon: "🤝",
-      },
-    };
-    return configs[relation] || configs.Other;
-  };
 
   const filteredBirthdays = birthdays
     .filter((b) => {
@@ -271,26 +233,22 @@ function BirthdayList() {
               <strong>{birthdayToDelete?.name}</strong>'s birthday?
             </p>
             <div className="flex space-x-3">
-              <button
+              <Button
+                variant="secondary"
+                className="flex-1"
                 onClick={handleDeleteCancel}
-                className="flex-1 px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="danger"
+                className="flex-1"
                 onClick={handleDeleteConfirm}
-                disabled={isDeleting}
-                className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors flex items-center justify-center space-x-2"
+                loading={isDeleting}
+                loadingText="Deleting..."
               >
-                {isDeleting ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>Deleting...</span>
-                  </>
-                ) : (
-                  <span>Delete</span>
-                )}
-              </button>
+                Delete
+              </Button>
             </div>
           </DialogPanel>
         </div>
@@ -388,12 +346,11 @@ function BirthdayList() {
                   className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-gray-900 dark:text-white appearance-none cursor-pointer"
                 >
                   <option value="">All Relations</option>
-                  <option value="Friend">👥 Friend</option>
-                  <option value="Family">👨‍👩‍👧‍👦 Family</option>
-                  <option value="Colleague">💼 Colleague</option>
-                  <option value="Relative">👪 Relative</option>
-                  <option value="Partner">💕 Partner</option>
-                  <option value="Other">🤝 Other</option>
+                  {RELATIONS.map((relation) => (
+                    <option key={relation.value} value={relation.value}>
+                      {relationOptionLabel(relation)}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -461,7 +418,7 @@ function BirthdayList() {
               filteredBirthdays.map((birthday) => {
                 const daysUntil = daysUntilBirthday(birthday.birthdate);
                 const isToday = daysUntil === 0;
-                const relationConfig = getRelationConfig(birthday.relation);
+                const relation = relationConfig(birthday.relation);
 
                 return (
                   <div
@@ -526,10 +483,15 @@ function BirthdayList() {
 
                             <div className="flex items-center space-x-3">
                               <div
-                                className={`inline-flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${relationConfig.bg} ${relationConfig.text} border ${relationConfig.border}`}
+                                className={`inline-flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${relation.badge.bg} ${relation.badge.text} border ${relation.badge.border}`}
                               >
-                                <span>{relationConfig.icon}</span>
-                                <span>{birthday.relation}</span>
+                                <span>{relation.icon}</span>
+                                {/* The label comes from the same lookup as the
+                                    badge, so the two cannot disagree. Printing
+                                    the stored value here is how "Relative" came
+                                    to be shown inside Other's grey handshake
+                                    badge. */}
+                                <span>{relation.label}</span>
                               </div>
 
                               <div

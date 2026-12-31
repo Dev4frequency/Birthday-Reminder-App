@@ -32,6 +32,7 @@ import {
   isBirthdayToday,
   isWithinDays,
 } from "../utils/dates.js";
+import { Button, StateCard } from "../components/ui/index.js";
 
 const UPCOMING_WINDOW_DAYS = 30;
 
@@ -309,26 +310,22 @@ const Dashboard = () => {
               <strong>{birthdayToDelete?.name}</strong>'s birthday?
             </p>
             <div className="flex space-x-3">
-              <button
+              <Button
+                variant="secondary"
+                className="flex-1"
                 onClick={handleDeleteCancel}
-                className="flex-1 px-4 py-2 text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-gray-700 hover:bg-gray-200 dark:hover:bg-gray-600 rounded-lg transition-colors"
               >
                 Cancel
-              </button>
-              <button
+              </Button>
+              <Button
+                variant="danger"
+                className="flex-1"
                 onClick={handleDeleteConfirm}
-                disabled={isDeleting}
-                className="flex-1 px-4 py-2 bg-red-600 hover:bg-red-700 disabled:bg-red-400 text-white rounded-lg transition-colors flex items-center justify-center space-x-2"
+                loading={isDeleting}
+                loadingText="Deleting..."
               >
-                {isDeleting ? (
-                  <>
-                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                    <span>Deleting...</span>
-                  </>
-                ) : (
-                  <span>Delete</span>
-                )}
-              </button>
+                Delete
+              </Button>
             </div>
           </DialogPanel>
         </div>
@@ -533,24 +530,26 @@ const Dashboard = () => {
 
           {/* A failed fetch used to hide the list and say nothing, leaving an
               empty screen with no explanation and no way to retry. */}
+          {/* `tone="error"` carries role="alert", so a failure that lands while
+              the user is looking elsewhere is announced rather than appearing
+              in silence. The hand-written version had no role at all. */}
           {!loading && error && (
-            <div className="text-center py-12 bg-white dark:bg-surface-800 rounded-lg border border-red-200 dark:border-red-800">
-              <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-2">
-                {error}
-              </h3>
-              <p className="text-gray-600 dark:text-gray-400 mb-6">
-                Check your connection and try again.
-              </p>
-              <button
-                onClick={() => {
-                  setLoading(true);
-                  fetchBirthdays();
-                }}
-                className="inline-flex items-center space-x-2 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors"
-              >
-                <span className="font-medium">Retry</span>
-              </button>
-            </div>
+            <StateCard
+              tone="error"
+              title={error}
+              description="Check your connection and try again."
+              action={
+                <Button
+                  size="lg"
+                  onClick={() => {
+                    setLoading(true);
+                    fetchBirthdays();
+                  }}
+                >
+                  Retry
+                </Button>
+              }
+            />
           )}
 
           {/* Birthday List */}
