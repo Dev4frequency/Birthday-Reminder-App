@@ -40,6 +40,11 @@ export default {
         danger: colors.red,
         // Confirmations.
         success: colors.green,
+        // Something needs attention but nothing is broken — the "confirm your
+        // email" prompt, for one. It was a bare `yellow-600` until a check
+        // that walks the rendered pixels found a fourth colour outside the
+        // set, which is exactly what that check is for.
+        warning: colors.yellow,
       },
       fontFamily: {
         // Was applied through a `*` selector in index.css, which meant it could

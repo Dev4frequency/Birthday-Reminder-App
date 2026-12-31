@@ -30,7 +30,7 @@ const authMiddleware = async (req, res, next) => {
     // — including `unsubscribeToken`, a credential — into memory on every call
     // to every endpoint, to use an id, an email and a name.
     const user = await User.findById(decoded.userId).select(
-      "email name passwordChangedAt sessionsValidFrom"
+      "email name passwordChangedAt +sessionsValidFrom"
     );
 
     if (!user) {

@@ -89,7 +89,17 @@ const rememberTimeZone = async (user, timeZone) => {
 };
 
 // Normalise so "Yash@Gmail.com " and "yash@gmail.com" are the same account.
-const normaliseEmail = (email) => String(email || "").trim().toLowerCase();
+/**
+ * Normalise so "Yash@Gmail.com " and "yash@gmail.com" are the same account.
+ *
+ * Anything that is not a string is discarded rather than coerced: `String()`
+ * on `{toString: 5}` throws "Cannot convert object to primitive value", which
+ * turned a hostile body into a 500 before any validation ran. An array was
+ * worse — `String(["a@b.co"])` is `"a@b.co"`, so `{"email":["a@b.co"]}`
+ * created a real account.
+ */
+const normaliseEmail = (email) =>
+  typeof email === "string" ? email.trim().toLowerCase() : "";
 
 /**
  * Reads a date of birth, or explains why it can't.
@@ -101,6 +111,34 @@ const normaliseEmail = (email) => String(email || "").trim().toLowerCase();
 const parseDob = (dob) => {
   if (dob === undefined || dob === null || dob === "") {
     return { value: null };
+  }
+
+  // A boolean, a number or an array is not a date, however willingly `Date`
+  // accepts it: `new Date(true)` is 1 Jan 1970 plus a millisecond, which
+  // passed both range checks and was stored as somebody's birthday.
+  if (typeof dob !== "string" && !(dob instanceof Date)) {
+    return { error: "That date of birth isn't a valid date." };
+  }
+
+  // Read `yyyy-m-d` field by field rather than parsing it, exactly as
+  // `Birthday.birthdate` does. `new Date("1990-7-15")` resolves in the
+  // server's local zone while `new Date("1990-07-15")` resolves in UTC — so
+  // the same date entered on the same screen was stored as 15 July through
+  // one route and 14 July through the other.
+  if (typeof dob === "string") {
+    const parts = dob.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (parts) {
+      const [, year, month, day] = parts;
+      const utc = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+      if (Number.isNaN(utc.getTime())) {
+        return { error: "That date of birth isn't a valid date." };
+      }
+      if (utc > new Date()) return { error: "A date of birth can't be in the future." };
+      if (utc < new Date("1900-01-01T00:00:00.000Z")) {
+        return { error: "That date of birth is too far in the past." };
+      }
+      return { value: utc };
+    }
   }
 
   const parsed = new Date(dob);
@@ -151,10 +189,17 @@ const authPayload = (user) => ({
  * @access Public
  */
 export const signup = async (req, res) => {
-  const { name, dob, password } = req.body;
-  const email = normaliseEmail(req.body.email);
-
   try {
+    // Read inside the try, and tolerate a missing body.
+    //
+    // No parser matches `Content-Type: text/plain`, so `req.body` is
+    // `undefined` and destructuring it threw — turning a malformed request
+    // into "Internal server error". `normaliseEmail` sat outside the try too,
+    // so `{"email":{"toString":5}}` did the same. Both are the caller's
+    // mistake and must read as one.
+    const { name, dob, password } = req.body ?? {};
+    const email = normaliseEmail(req.body?.email);
+
     if (!name || !email || !password) {
       return res.status(400).json({
         success: false,
@@ -188,14 +233,14 @@ export const signup = async (req, res) => {
 
     // The pre-save hook hashes the password.
     const user = await UserModel.create({
-      name: String(name).trim(),
+      name: typeof name === "string" ? name.trim() : name,
       dob: dobResult.value,
       email,
       password,
       // Reminders are only useful at the right time of day, and only the
       // client knows where the user is. Anything we don't recognise falls
       // back to UTC rather than rejecting an otherwise valid signup.
-      timeZone: normaliseTimeZone(req.body.timeZone),
+      timeZone: normaliseTimeZone(req.body?.timeZone),
     });
 
     // Deliberately not awaited for its result as a condition of success. The
@@ -234,10 +279,10 @@ export const signup = async (req, res) => {
  * @access Public
  */
 export const login = async (req, res) => {
-  const { password } = req.body;
-  const email = normaliseEmail(req.body.email);
-
   try {
+    const { password } = req.body ?? {};
+    const email = normaliseEmail(req.body?.email);
+
     if (!email || !password) {
       return res
         .status(400)
@@ -277,7 +322,7 @@ export const login = async (req, res) => {
     const matches = await user.comparePassword(password);
     if (!matches) return invalid();
 
-    await rememberTimeZone(user, req.body.timeZone);
+    await rememberTimeZone(user, req.body?.timeZone);
 
     return res.status(200).json(authPayload(user));
   } catch (error) {
@@ -294,7 +339,7 @@ export const login = async (req, res) => {
  * @access Public
  */
 export const googleLogin = async (req, res) => {
-  const { credential } = req.body;
+  const { credential } = req.body ?? {};
 
   try {
     if (!process.env.GOOGLE_CLIENT_ID) {
@@ -344,7 +389,7 @@ export const googleLogin = async (req, res) => {
         // Google has already proven this address belongs to whoever just
         // signed in; asking them to confirm it again would be theatre.
         emailVerified: true,
-        timeZone: normaliseTimeZone(req.body.timeZone),
+        timeZone: normaliseTimeZone(req.body?.timeZone),
       });
     } else {
       // A Google account whose `sub` differs from the one we stored is a
@@ -404,7 +449,7 @@ export const googleLogin = async (req, res) => {
         user.emailVerified = true;
         await user.save();
       }
-      await rememberTimeZone(user, req.body.timeZone);
+      await rememberTimeZone(user, req.body?.timeZone);
     }
 
     return res.status(200).json(authPayload(user));
@@ -512,7 +557,10 @@ const resetEmailHtml = (name, link) => `
  * @access Public
  */
 export const forgotPassword = async (req, res) => {
-  const email = normaliseEmail(req.body.email);
+  // `req.body?.email`, because no parser matches an unexpected Content-Type
+  // and `req.body` is then `undefined` — reading `.email` off it threw, and
+  // the caller got "Internal server error" for sending the wrong header.
+  const email = normaliseEmail(req.body?.email);
 
   // Always the same answer whether or not the account exists, so this endpoint
   // can't be used to find out who is registered.
@@ -671,7 +719,7 @@ export const getMe = async (req, res) => {
  */
 export const updateDob = async (req, res) => {
   try {
-    const { dob } = req.body;
+    const { dob } = req.body ?? {};
 
     if (!dob) {
       return res.status(400).json({ message: "Date of birth is required" });

@@ -126,13 +126,24 @@ export const updateSettings = async (req, res) => {
     }
 
     if (defaultNotifyBeforeDays !== undefined) {
-      // Rejected here rather than passed on, because Mongoose casts "" and null
-      // to 0 and would store "no notice at all" as though it were asked for.
-      if (
-        defaultNotifyBeforeDays === "" ||
-        defaultNotifyBeforeDays === null ||
-        Number.isNaN(Number(defaultNotifyBeforeDays))
-      ) {
+      /**
+       * Rejected here rather than passed on, because Mongoose casts several
+       * things to 0 and would store "no notice at all" as though it had been
+       * asked for.
+       *
+       * `Number.isNaN(Number(x))` was not enough on its own: `Number([])`,
+       * `Number(" ")` and `Number(false)` are all **0**, not NaN, so an empty
+       * array, a space and `false` each silently set the default to same-day
+       * notice. `Number(["9"])` is 9, so an array even set a real value. Only
+       * a number or a string that is entirely digits is a number here.
+       */
+      const raw = defaultNotifyBeforeDays;
+      const looksNumeric =
+        typeof raw === "number"
+          ? Number.isFinite(raw)
+          : typeof raw === "string" && raw.trim() !== "" && !Number.isNaN(Number(raw));
+
+      if (!looksNumeric) {
         return res.status(400).json({
           success: false,
           message: "Enter how many days' notice you'd like.",

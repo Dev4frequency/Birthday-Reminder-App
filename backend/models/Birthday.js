@@ -191,10 +191,34 @@ const birthdaySchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-/** The one definition of "the same name", shared by the index and the lookup. */
+/**
+ * Characters that are invisible but are not whitespace.
+ *
+ * `\s` covers NBSP and the BOM, so those were already collapsed — these are
+ * not. A name with a zero-width space appended renders identically to one
+ * without, so "Nan" and "Nan​" looked like the same person on screen and
+ * were two different keys to the index: five visually identical rows for one
+ * person on one date, which is precisely the duplication `nameKey` exists to
+ * stop. The soft hyphen and the Mongolian vowel separator behave the same way.
+ */
+const INVISIBLE_CHARACTERS = /[​-‍⁠­᠎﻿]/g;
+
+/**
+ * The one definition of "the same name", shared by the index and the lookup.
+ *
+ * `normalize("NFC")` because the same accented letter has two encodings — "é"
+ * as one code point, or "e" followed by a combining acute — and they are equal
+ * to a reader and different to a byte comparison. Without it "Zoé" could be
+ * saved twice.
+ */
 export const toNameKey = (value) =>
   typeof value === "string"
-    ? value.trim().replace(/\s+/g, " ").toLowerCase()
+    ? value
+        .normalize("NFC")
+        .replace(INVISIBLE_CHARACTERS, "")
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase()
     : "";
 
 // On `validate` rather than `save`, so the value is already present when the

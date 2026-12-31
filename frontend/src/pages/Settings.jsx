@@ -271,12 +271,12 @@ const Settings = () => {
           {user && !user.emailVerified && (
             <div
               role="status"
-              className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-300 dark:border-yellow-700 rounded-lg p-5"
+              className="bg-warning-50 dark:bg-warning-900/20 border border-warning-300 dark:border-warning-700 rounded-lg p-5"
             >
-              <h3 className="text-base font-semibold text-yellow-900 dark:text-yellow-200 mb-1">
+              <h3 className="text-base font-semibold text-yellow-900 dark:text-warning-200 mb-1">
                 Confirm your email to start getting reminders
               </h3>
-              <p className="text-sm text-yellow-800 dark:text-yellow-300 mb-4">
+              <p className="text-sm text-warning-800 dark:text-warning-300 mb-4">
                 We sent a link to <strong>{user.email}</strong>. Until it's
                 confirmed we won't send birthday reminders there — your
                 birthdays are saved and safe either way.
@@ -285,7 +285,7 @@ const Settings = () => {
                 type="button"
                 onClick={handleResend}
                 disabled={resending}
-                className="inline-flex items-center gap-2 px-4 py-2 bg-yellow-600 hover:bg-yellow-700 disabled:bg-yellow-400 text-white text-sm rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-yellow-500 focus-visible:ring-offset-2"
+                className="inline-flex items-center gap-2 px-4 py-2 bg-warning-600 hover:bg-warning-700 disabled:bg-warning-400 text-white text-sm rounded-md font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-warning-500 focus-visible:ring-offset-2"
               >
                 {resending && (
                   <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin motion-reduce:animate-none" />

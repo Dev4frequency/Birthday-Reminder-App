@@ -195,6 +195,18 @@ const userSchema = new mongoose.Schema(
     sessionsValidFrom: {
       type: Date,
       default: null,
+      /**
+       * `select: false` for the same reason `unsubscribeToken` has it, and it
+       * was missed for the opposite one: the comment on SAFE_USER_PROJECTION
+       * argues the credential fields need not be named there *because* they
+       * are hidden at the model. This field was neither — not listed, not
+       * hidden — so it shipped in every response from `/me` and `/dob`.
+       *
+       * It is a revocation timestamp. Telling a client exactly when every
+       * session was last cut gives away nothing useful to its owner and
+       * something to anyone else holding the response.
+       */
+      select: false,
     },
     // Password reset stores only a SHA-256 hash of the token. The raw token
     // exists solely in the emailed link, so a dump of this collection can't be

@@ -135,12 +135,17 @@ const tryUploadPhoto = async (file) => {
  */
 export const addBirthday = async (req, res) => {
   try {
-    const { name, birthdate, relation, note, notifyBeforeDays } = req.body;
+    const { name, birthdate, relation, note, notifyBeforeDays } = req.body ?? {};
 
-    if (!name || !birthdate) {
-      return res
-        .status(400)
-        .json({ message: "Name and birthdate are required" });
+    // Type-checked, not merely truthy. `birthdate: true` is truthy, and
+    // `new Date(true)` is 1 Jan 1970 — which passed every range validator and
+    // was stored as a real birthday. `["1990-03-03"]` slipped through the same
+    // gap because `new Date([...])` stringifies its single element.
+    if (typeof name !== "string" || !name.trim()) {
+      return res.status(400).json({ message: "Name and birthdate are required" });
+    }
+    if (typeof birthdate !== "string" && !(birthdate instanceof Date)) {
+      return res.status(400).json({ message: "That birth date isn't a valid date." });
     }
 
     // Validate first, then look for a duplicate, then upload.
@@ -186,7 +191,7 @@ export const addBirthday = async (req, res) => {
 
     res.status(201).json({
       message: "Birthday added successfully",
-      birthday,
+      birthday: toResponse(birthday),
       ...(photo.warning ? { photoWarning: photo.warning } : {}),
     });
   } catch (error) {
@@ -208,6 +213,24 @@ export const addBirthday = async (req, res) => {
  */
 const LIST_FIELDS =
   "name birthdate relation note imageUrl cloudinaryId notifyBeforeDays createdAt updatedAt userId";
+
+/**
+ * The same rule, applied to a document we have just written.
+ *
+ * `draft.save()` returns the whole document, so the write responses carried
+ * `nameKey`, `__v` and `lastNotifiedOn` while the list endpoint — following
+ * the rule three lines above — did not. `nameKey` appeared even on an update,
+ * where the document had been loaded without it, because the `pre("validate")`
+ * hook re-derives it onto the in-memory copy. A field that is `select: false`
+ * precisely so clients never see it should not arrive by the side door.
+ */
+const toResponse = (document) => {
+  const plain = document.toObject ? document.toObject() : { ...document };
+  delete plain.nameKey;
+  delete plain.__v;
+  delete plain.lastNotifiedOn;
+  return plain;
+};
 
 /**
  * The most birthdays one response will carry.
@@ -248,7 +271,7 @@ export const updateBirthday = async (req, res) => {
     if (!birthday)
       return res.status(404).json({ message: "Birthday not found" });
 
-    const { name, birthdate, relation, note, notifyBeforeDays } = req.body;
+    const { name, birthdate, relation, note, notifyBeforeDays } = req.body ?? {};
 
     // Apply the text fields first and validate, so an invalid edit is rejected
     // before a photo is pushed to Cloudinary and orphaned there.
@@ -306,7 +329,7 @@ export const updateBirthday = async (req, res) => {
     // next load — the control looked as though it had worked. Honoured only
     // when no replacement was uploaded, so a request doing both can't delete
     // the image it just stored.
-    if (!photo.uploaded && req.body.removeImage === "true") {
+    if (!photo.uploaded && req.body?.removeImage === "true") {
       const removedId = birthday.cloudinaryId;
       birthday.imageUrl = null;
       birthday.cloudinaryId = null;
@@ -325,7 +348,7 @@ export const updateBirthday = async (req, res) => {
     await birthday.save();
     res.status(200).json({
       message: "Birthday updated successfully",
-      birthday,
+      birthday: toResponse(birthday),
       ...(photo.warning ? { photoWarning: photo.warning } : {}),
     });
   } catch (error) {
