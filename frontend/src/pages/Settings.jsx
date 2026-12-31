@@ -204,7 +204,7 @@ const Settings = () => {
               never see it, because you added your birthdays first — and there
               was no route back to it anywhere in the app.
             */}
-            <div className="mt-6 pt-6 border-t border-gray-200 dark:border-gray-700">
+            <div className="mt-6 pt-6 border-t border-gray-200 dark:border-surface-700">
               <label
                 htmlFor="account-dob"
                 className="block text-sm sm:text-base font-medium text-gray-700 dark:text-gray-300 mb-2"
@@ -218,13 +218,13 @@ const Settings = () => {
                   max={new Date().toISOString().slice(0, 10)}
                   value={dob}
                   onChange={(event) => setDob(event.target.value)}
-                  className="w-full sm:w-56 px-4 py-2 sm:py-3 text-sm sm:text-base bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-400 dark:border-gray-500 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full sm:w-56 px-4 py-2 sm:py-3 text-sm sm:text-base bg-gray-50 dark:bg-gray-700 text-gray-900 dark:text-white border border-gray-400 dark:border-gray-500 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500"
                 />
                 <button
                   type="button"
                   onClick={handleSaveDob}
                   disabled={!dob || dob === storedDob || savingDob}
-                  className="inline-flex items-center justify-center space-x-2 px-4 py-2 sm:py-3 text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="inline-flex items-center justify-center space-x-2 px-4 py-2 sm:py-3 text-sm font-medium bg-primary-600 hover:bg-primary-700 text-white rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   {savingDob && <Loader2 className="w-4 h-4 animate-spin" />}
                   <span>{savingDob ? "Saving…" : "Save date of birth"}</span>
@@ -282,7 +282,7 @@ const Settings = () => {
                       defaultNotifyBeforeDays: event.target.value,
                     }))
                   }
-                  className="w-20 px-3 py-2 text-sm text-center bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-gray-400 dark:border-gray-500 rounded-md focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                  className="w-20 px-3 py-2 text-sm text-center bg-white dark:bg-surface-800 text-gray-900 dark:text-white border border-gray-400 dark:border-gray-500 rounded-md focus:ring-2 focus:ring-primary-500 focus:outline-none"
                 />
                 <span className="text-sm text-gray-700 dark:text-gray-300">
                   days before
@@ -317,7 +317,7 @@ const Settings = () => {
           </SectionCard>
 
           {/* Danger Zone */}
-          <div className="bg-white dark:bg-gray-800 rounded-lg border border-red-200 dark:border-red-800 p-6">
+          <div className="bg-white dark:bg-surface-800 rounded-lg border border-red-200 dark:border-red-800 p-6">
             <div className="flex items-center space-x-3 mb-6">
               <div className="icon-wrapper bg-red-100 dark:bg-red-900/30">
                 <Trash2 className="icon text-red-600 dark:text-red-400" />
@@ -357,7 +357,7 @@ const Settings = () => {
                     onChange={(event) =>
                       setDeleteConfirmation(event.target.value)
                     }
-                    className="w-full sm:w-56 px-3 py-2 text-sm bg-white dark:bg-gray-800 text-gray-900 dark:text-white border border-red-400 dark:border-red-600 rounded-md focus:ring-2 focus:ring-red-500 focus:outline-none"
+                    className="w-full sm:w-56 px-3 py-2 text-sm bg-white dark:bg-surface-800 text-gray-900 dark:text-white border border-red-400 dark:border-red-600 rounded-md focus:ring-2 focus:ring-red-500 focus:outline-none"
                   />
                   <div className="flex flex-wrap gap-3">
                     <button
@@ -409,7 +409,7 @@ const Settings = () => {
               type="button"
               onClick={handleSave}
               disabled={!isDirty || saving}
-              className="flex items-center space-x-2 px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex items-center space-x-2 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white text-sm font-medium rounded-md transition disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {saving ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -456,7 +456,7 @@ const LabeledInput = ({ id, label, value, type = "text" }) => (
       readOnly
       aria-readonly="true"
       aria-describedby={`${id}-hint`}
-      className="w-full px-4 py-2 sm:py-3 text-sm sm:text-base bg-gray-100 dark:bg-gray-900 text-gray-600 dark:text-gray-400 border border-gray-400 dark:border-gray-500 rounded-md cursor-default focus:outline-none focus:ring-2 focus:ring-blue-500"
+      className="w-full px-4 py-2 sm:py-3 text-sm sm:text-base bg-gray-100 dark:bg-gray-900 text-gray-600 dark:text-gray-400 border border-gray-400 dark:border-gray-500 rounded-md cursor-default focus:outline-none focus:ring-2 focus:ring-primary-500"
     />
     <p id={`${id}-hint`} className="text-xs text-gray-500 dark:text-gray-400 mt-1">
       Can't be changed here.
@@ -465,7 +465,7 @@ const LabeledInput = ({ id, label, value, type = "text" }) => (
 );
 
 const SectionCard = ({ icon, title, subtitle, children }) => (
-  <div className="bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700 p-6">
+  <div className="bg-white dark:bg-surface-800 rounded-lg border border-gray-200 dark:border-surface-700 p-6">
     <div className="flex items-center space-x-3 mb-4">
       <div className="icon-wrapper">{icon}</div>
       <div>
@@ -519,13 +519,13 @@ const ToggleSetting = ({
       aria-labelledby={`${id}-label`}
       aria-describedby={`${id}-description`}
       onClick={onToggle}
-      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 ${
-        enabled ? "bg-blue-600" : "bg-gray-400 dark:bg-gray-600"
+      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary-500 focus:ring-offset-2 dark:focus:ring-offset-gray-800 ${
+        enabled ? "bg-primary-600" : "bg-gray-400 dark:bg-gray-600"
       }`}
     >
       <span
         className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
-          enabled ? "translate-x-6" : "translate-x-1"
+          enabled ? "transurface-x-6" : "transurface-x-1"
         }`}
       />
     </button>

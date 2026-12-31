@@ -18,7 +18,7 @@ const Loading = () => {
       <div className="relative flex flex-col items-center space-y-8">
         {/* App Icon */}
         <div className="relative">
-          <div className="w-16 h-16 bg-blue-600 dark:bg-blue-500 rounded-xl flex items-center justify-center shadow-lg">
+          <div className="w-16 h-16 bg-primary-600 dark:bg-primary-500 rounded-xl flex items-center justify-center shadow-lg">
             <span className="text-white text-2xl">🎂</span>
           </div>
         </div>
@@ -26,7 +26,7 @@ const Loading = () => {
         {/* Simple Loading Spinner */}
         <div
           aria-hidden="true"
-          className="w-8 h-8 border-2 border-gray-300 dark:border-gray-600 border-t-blue-600 dark:border-t-blue-400 rounded-full animate-spin"
+          className="w-8 h-8 border-2 border-gray-300 dark:border-gray-600 border-t-primary-600 dark:border-t-primary-400 rounded-full animate-spin"
         ></div>
 
         {/* App Name */}
@@ -41,13 +41,13 @@ const Loading = () => {
 
         {/* Simple Progress Indicator */}
         <div aria-hidden="true" className="flex space-x-1">
-          <div className="w-2 h-2 bg-blue-600 dark:bg-blue-400 rounded-full animate-pulse"></div>
+          <div className="w-2 h-2 bg-primary-600 dark:bg-primary-400 rounded-full animate-pulse"></div>
           <div
-            className="w-2 h-2 bg-blue-600 dark:bg-blue-400 rounded-full animate-pulse"
+            className="w-2 h-2 bg-primary-600 dark:bg-primary-400 rounded-full animate-pulse"
             style={{ animationDelay: "0.2s" }}
           ></div>
           <div
-            className="w-2 h-2 bg-blue-600 dark:bg-blue-400 rounded-full animate-pulse"
+            className="w-2 h-2 bg-primary-600 dark:bg-primary-400 rounded-full animate-pulse"
             style={{ animationDelay: "0.4s" }}
           ></div>
         </div>

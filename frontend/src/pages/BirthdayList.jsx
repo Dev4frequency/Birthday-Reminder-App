@@ -200,7 +200,7 @@ function BirthdayList() {
         icon: "💕",
       },
       Other: {
-        bg: "from-gray-400/10 to-slate-400/10 dark:from-gray-600/20 dark:to-slate-600/20",
+        bg: "from-gray-400/10 to-surface-400/10 dark:from-gray-600/20 dark:to-surface-600/20",
         text: "text-gray-700 dark:text-gray-300",
         border: "border-gray-200 dark:border-gray-600/30",
         icon: "🤝",
@@ -249,7 +249,7 @@ function BirthdayList() {
         onClose={isDeleting ? () => {} : handleDeleteCancel}
       >
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <DialogPanel className="bg-white dark:bg-gray-900 rounded-xl p-6 max-w-md w-full shadow-xl border border-gray-200 dark:border-gray-700">
+          <DialogPanel className="bg-white dark:bg-gray-900 rounded-xl p-6 max-w-md w-full shadow-xl border border-gray-200 dark:border-surface-700">
             <div className="flex items-center space-x-3 mb-4">
               <div className="w-10 h-10 bg-red-50 dark:bg-red-900/20 rounded-lg flex items-center justify-center">
                 <Trash2 className="w-5 h-5 text-red-600 dark:text-red-400" />
@@ -302,8 +302,8 @@ function BirthdayList() {
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between mb-6">
             <div className="mb-4 lg:mb-0">
               <div className="flex items-center space-x-3 mb-2">
-                <div className="w-10 h-10 bg-purple-100 dark:bg-purple-900/20 rounded-lg flex items-center justify-center">
-                  <Calendar className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+                <div className="w-10 h-10 bg-primary-100 dark:bg-primary-900/20 rounded-lg flex items-center justify-center">
+                  <Calendar className="w-6 h-6 text-primary-600 dark:text-primary-400" />
                 </div>
                 <div>
                   <h1 className="text-2xl lg:text-3xl font-semibold text-gray-900 dark:text-white">
@@ -319,7 +319,7 @@ function BirthdayList() {
             </div>
             <button
               onClick={handleAddBirthday}
-              className="flex items-center space-x-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+              className="flex items-center space-x-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors"
             >
               <Plus className="w-5 h-5" />
               <span className="font-medium">Add Birthday</span>
@@ -327,7 +327,7 @@ function BirthdayList() {
           </div>
 
           {/* Search + Filters */}
-          <div className="bg-white dark:bg-gray-800 rounded-lg p-5 mb-6 border border-gray-200 dark:border-gray-700 shadow-sm">
+          <div className="bg-white dark:bg-surface-800 rounded-lg p-5 mb-6 border border-gray-200 dark:border-surface-700 shadow-sm">
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
               {/* Search
                *
@@ -343,14 +343,14 @@ function BirthdayList() {
                 <label htmlFor="birthday-search" className="sr-only">
                   Search birthdays by name or note
                 </label>
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Search className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="birthday-search"
                   type="text"
                   placeholder="Search by name or notes..."
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
+                  className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
                 />
               </div>
 
@@ -359,12 +359,12 @@ function BirthdayList() {
                 <label htmlFor="birthday-month-filter" className="sr-only">
                   Filter by birth month
                 </label>
-                <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <Calendar className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 <select
                   id="birthday-month-filter"
                   value={filterMonth}
                   onChange={(e) => setFilterMonth(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-gray-900 dark:text-white appearance-none cursor-pointer"
+                  className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-gray-900 dark:text-white appearance-none cursor-pointer"
                 >
                   <option value="">All Months</option>
                   {monthNames.map((month, index) => (
@@ -380,12 +380,12 @@ function BirthdayList() {
                 <label htmlFor="birthday-relation-filter" className="sr-only">
                   Filter by relation
                 </label>
-                <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+                <User className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
                 <select
                   id="birthday-relation-filter"
                   value={filterRelation}
                   onChange={(e) => setFilterRelation(e.target.value)}
-                  className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 text-gray-900 dark:text-white appearance-none cursor-pointer"
+                  className="w-full pl-10 pr-4 py-2 bg-gray-50 dark:bg-gray-700 border border-gray-200 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 text-gray-900 dark:text-white appearance-none cursor-pointer"
                 >
                   <option value="">All Relations</option>
                   <option value="Friend">👥 Friend</option>
@@ -435,9 +435,9 @@ function BirthdayList() {
                 empty and a lie when the request simply didn't arrive. */}
             {loadError && birthdays.length === 0 ? null : filteredBirthdays.length ===
               0 ? (
-              <div className="text-center py-12 bg-white dark:bg-gray-800 rounded-lg border border-gray-200 dark:border-gray-700">
-                <div className="w-16 h-16 bg-purple-100 dark:bg-purple-900/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <Calendar className="w-8 h-8 text-purple-600 dark:text-purple-400" />
+              <div className="text-center py-12 bg-white dark:bg-surface-800 rounded-lg border border-gray-200 dark:border-surface-700">
+                <div className="w-16 h-16 bg-primary-100 dark:bg-primary-900/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                  <Calendar className="w-8 h-8 text-primary-600 dark:text-primary-400" />
                 </div>
                 <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-2">
                   No birthdays found
@@ -450,7 +450,7 @@ function BirthdayList() {
                 {!searchTerm && !filterMonth && !filterRelation && (
                   <button
                     onClick={handleAddBirthday}
-                    className="inline-flex items-center space-x-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+                    className="inline-flex items-center space-x-2 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors"
                   >
                     <Plus className="w-5 h-5" />
                     <span className="font-medium">Add Your First Birthday</span>
@@ -468,10 +468,10 @@ function BirthdayList() {
                     key={birthday._id}
                     /* `relative` anchors the TODAY badge below, which is
                        absolutely positioned. */
-                    className={`group relative bg-white dark:bg-gray-800 rounded-lg shadow-sm border transition-colors ${
+                    className={`group relative bg-white dark:bg-surface-800 rounded-lg shadow-sm border transition-colors ${
                       isToday
                         ? "border-yellow-400 bg-yellow-50 dark:bg-yellow-900/10"
-                        : "border-gray-200 dark:border-gray-700 hover:border-gray-300 dark:hover:border-gray-600"
+                        : "border-gray-200 dark:border-surface-700 hover:border-gray-300 dark:hover:border-surface-600"
                     }`}
                   >
                     {isToday && (
@@ -492,8 +492,8 @@ function BirthdayList() {
                                 className="w-12 h-12 rounded-lg object-cover"
                               />
                             ) : (
-                              <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/20 rounded-lg flex items-center justify-center">
-                                <User className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+                              <div className="w-12 h-12 bg-primary-100 dark:bg-primary-900/20 rounded-lg flex items-center justify-center">
+                                <User className="w-6 h-6 text-primary-600 dark:text-primary-400" />
                               </div>
                             )}
                             {isToday && (
@@ -547,7 +547,7 @@ function BirthdayList() {
 
                             {birthday.note && (
                               <p className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-gray-700 px-3 py-2 rounded-md mt-2 line-clamp-2">
-                                <Gift className="w-3 h-3 inline mr-2 text-purple-500" />
+                                <Gift className="w-3 h-3 inline mr-2 text-primary-500" />
                                 {birthday.note}
                               </p>
                             )}
@@ -581,7 +581,7 @@ function BirthdayList() {
                         <div className="flex items-center space-x-1 ml-4 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity sm:focus-within:duration-0">
                           <button
                             onClick={() => handleEditBirthday(birthday)}
-                            className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
+                            className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-gray-800"
                             title="Edit Birthday"
                             aria-label={`Edit ${birthday.name}'s birthday`}
                           >
@@ -607,7 +607,7 @@ function BirthdayList() {
           {/* Floating Add Button */}
           <button
             onClick={handleAddBirthday}
-            className="lg:hidden fixed bottom-6 right-6 w-14 h-14 bg-purple-600 hover:bg-purple-700 text-white rounded-full shadow-lg flex items-center justify-center z-40 transition-colors"
+            className="lg:hidden fixed bottom-6 right-6 w-14 h-14 bg-primary-600 hover:bg-primary-700 text-white rounded-full shadow-lg flex items-center justify-center z-40 transition-colors"
             /* Icon-only, so without this it announced as just "button". */
             aria-label="Add birthday"
             title="Add birthday"

@@ -57,7 +57,7 @@ const PARTICLE_POSITIONS = [...Array(8)].map(() => ({
  * `null` value means exactly that, and renders an em dash rather than a digit.
  */
 const StatCard = ({ label, value, icon, tint }) => (
-  <div className="bg-white dark:bg-slate-800 p-5 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700">
+  <div className="bg-white dark:bg-surface-800 p-5 rounded-lg shadow-sm border border-gray-200 dark:border-surface-700">
     <div className="flex items-center justify-between">
       <div>
         <p className="text-gray-600 dark:text-gray-400 text-sm font-medium">
@@ -287,7 +287,7 @@ const Dashboard = () => {
         onClose={isDeleting ? () => {} : handleDeleteCancel}
       >
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <DialogPanel className="bg-white dark:bg-slate-800 rounded-xl p-6 max-w-md w-full shadow-xl border border-gray-200 dark:border-slate-700">
+          <DialogPanel className="bg-white dark:bg-surface-800 rounded-xl p-6 max-w-md w-full shadow-xl border border-gray-200 dark:border-surface-700">
             <div className="flex items-center space-x-3 mb-4">
               <div className="w-10 h-10 bg-red-50 dark:bg-red-900/20 rounded-lg flex items-center justify-center">
                 <Trash2 className="w-5 h-5 text-red-600 dark:text-red-400" />
@@ -337,7 +337,7 @@ const Dashboard = () => {
       <div className="min-h-screen bg-gray-50 dark:bg-gray-900">
         <div className="max-w-6xl mx-auto p-4 lg:p-6 pb-20 lg:pb-8">
           {/* Welcome Banner */}
-          <div className="bg-gradient-to-r from-purple-600 to-pink-600 rounded-xl p-6 mb-6 text-white">
+          <div className="bg-gradient-to-r from-primary-600 to-pink-600 rounded-xl p-6 mb-6 text-white">
             <div className="flex items-center space-x-3 mb-3">
               <PartyPopper className="w-6 h-6 text-yellow-300" />
               <h1 className="text-xl lg:text-2xl font-semibold">
@@ -380,7 +380,7 @@ const Dashboard = () => {
 
           {/* user birthday section  */}
           {isUserBirthday && (
-            <div className="relative mb-6 rounded-2xl p-6 bg-gradient-to-br from-purple-600/95 via-pink-500/90 to-yellow-400/90 shadow-2xl border border-white/30 backdrop-blur-lg overflow-hidden">
+            <div className="relative mb-6 rounded-2xl p-6 bg-gradient-to-br from-primary-600/95 via-pink-500/90 to-yellow-400/90 shadow-2xl border border-white/30 backdrop-blur-lg overflow-hidden">
               {/* Animated Background Sparkles */}
               <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
                 {[...Array(6)].map((_, i) => (
@@ -475,7 +475,7 @@ const Dashboard = () => {
 
               {/* Bottom Glow Effect */}
               <div
-                className="absolute -bottom-2 left-1/2 transform -translate-x-1/2 w-4/5 h-4 bg-gradient-to-r from-transparent via-white/30 to-transparent rounded-full blur-sm"
+                className="absolute -bottom-2 left-1/2 transform -transurface-x-1/2 w-4/5 h-4 bg-gradient-to-r from-transparent via-white/30 to-transparent rounded-full blur-sm"
                 aria-hidden="true"
               ></div>
             </div>
@@ -513,7 +513,7 @@ const Dashboard = () => {
           <div className="flex flex-col sm:flex-row justify-between items-center gap-3 mb-6">
             <button
               onClick={() => navigate("/birthdays")}
-              className="flex items-center space-x-2 px-4 py-2 bg-white dark:bg-slate-800 text-gray-700 dark:text-gray-300 rounded-lg shadow-sm border border-gray-200 dark:border-slate-700 hover:bg-gray-50 dark:hover:bg-slate-700 transition-colors"
+              className="flex items-center space-x-2 px-4 py-2 bg-white dark:bg-surface-800 text-gray-700 dark:text-gray-300 rounded-lg shadow-sm border border-gray-200 dark:border-surface-700 hover:bg-gray-50 dark:hover:bg-surface-700 transition-colors"
             >
               <List className="w-5 h-5" />
               <span className="font-medium">View All Birthdays</span>
@@ -524,7 +524,7 @@ const Dashboard = () => {
                 setEditingBirthday(null);
                 setShowModal(true);
               }}
-              className="flex items-center space-x-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+              className="flex items-center space-x-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors"
             >
               <Plus className="w-5 h-5" />
               <span className="font-medium">Add Birthday</span>
@@ -534,7 +534,7 @@ const Dashboard = () => {
           {/* A failed fetch used to hide the list and say nothing, leaving an
               empty screen with no explanation and no way to retry. */}
           {!loading && error && (
-            <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-lg border border-red-200 dark:border-red-800">
+            <div className="text-center py-12 bg-white dark:bg-surface-800 rounded-lg border border-red-200 dark:border-red-800">
               <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-2">
                 {error}
               </h3>
@@ -546,7 +546,7 @@ const Dashboard = () => {
                   setLoading(true);
                   fetchBirthdays();
                 }}
-                className="inline-flex items-center space-x-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+                className="inline-flex items-center space-x-2 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors"
               >
                 <span className="font-medium">Retry</span>
               </button>
@@ -562,9 +562,9 @@ const Dashboard = () => {
                    was told to "add some birthdays to get started" and offered
                    an "Add Your First Birthday" button — which is both wrong
                    and faintly insulting to a full list. */
-                <div className="text-center py-12 bg-white dark:bg-slate-800 rounded-lg border border-gray-200 dark:border-slate-700">
-                  <div className="w-16 h-16 bg-purple-100 dark:bg-purple-900/20 rounded-full flex items-center justify-center mx-auto mb-4">
-                    <Gift className="w-8 h-8 text-purple-600 dark:text-purple-400" />
+                <div className="text-center py-12 bg-white dark:bg-surface-800 rounded-lg border border-gray-200 dark:border-surface-700">
+                  <div className="w-16 h-16 bg-primary-100 dark:bg-primary-900/20 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <Gift className="w-8 h-8 text-primary-600 dark:text-primary-400" />
                   </div>
                   <h3 className="text-lg font-semibold text-gray-800 dark:text-white mb-2">
                     {birthdays.length === 0
@@ -582,7 +582,7 @@ const Dashboard = () => {
                         setEditingBirthday(null);
                         setShowModal(true);
                       }}
-                      className="inline-flex items-center space-x-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+                      className="inline-flex items-center space-x-2 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors"
                     >
                       <Plus className="w-5 h-5" />
                       <span className="font-medium">Add Your First Birthday</span>
@@ -590,7 +590,7 @@ const Dashboard = () => {
                   ) : (
                     <button
                       onClick={() => navigate("/birthdays")}
-                      className="inline-flex items-center space-x-2 px-6 py-3 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors"
+                      className="inline-flex items-center space-x-2 px-6 py-3 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors"
                     >
                       <Calendar className="w-5 h-5" />
                       <span className="font-medium">View All Birthdays</span>
@@ -607,10 +607,10 @@ const Dashboard = () => {
                       key={birthday._id}
                       /* `relative` anchors the TODAY badge below, which is
                          absolutely positioned. */
-                      className={`group relative bg-white dark:bg-slate-800 rounded-lg shadow-sm border transition-colors ${
+                      className={`group relative bg-white dark:bg-surface-800 rounded-lg shadow-sm border transition-colors ${
                         isToday
                           ? "border-yellow-400 bg-yellow-50 dark:bg-yellow-900/10"
-                          : "border-gray-200 dark:border-slate-700 hover:border-gray-300 dark:hover:border-slate-600"
+                          : "border-gray-200 dark:border-surface-700 hover:border-gray-300 dark:hover:border-surface-600"
                       }`}
                     >
                       {isToday && (
@@ -631,8 +631,8 @@ const Dashboard = () => {
                                   className="w-12 h-12 rounded-lg object-cover"
                                 />
                               ) : (
-                                <div className="w-12 h-12 bg-purple-100 dark:bg-purple-900/20 rounded-lg flex items-center justify-center">
-                                  <User className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+                                <div className="w-12 h-12 bg-primary-100 dark:bg-primary-900/20 rounded-lg flex items-center justify-center">
+                                  <User className="w-6 h-6 text-primary-600 dark:text-primary-400" />
                                 </div>
                               )}
                               {isToday && (
@@ -650,7 +650,7 @@ const Dashboard = () => {
                                 <Calendar className="w-4 h-4" />
                                 <span>{formatBirthday(birthday.birthdate)}</span>
                                 {/* Without the dark variant this near-black
-                                    bullet sat on a dark:bg-slate-800 card and
+                                    bullet sat on a dark:bg-surface-800 card and
                                     vanished. Matches the muted text around
                                     it. */}
                                 <span className="text-gray-800 dark:text-gray-400">
@@ -661,7 +661,7 @@ const Dashboard = () => {
                                 </span>
                               </div>
                               {birthday.note && (
-                                <p className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-slate-700 px-3 py-1 rounded-md mt-2 line-clamp-2">
+                                <p className="text-sm text-gray-600 dark:text-gray-400 bg-gray-50 dark:bg-surface-700 px-3 py-1 rounded-md mt-2 line-clamp-2">
                                   {birthday.note}
                                 </p>
                               )}
@@ -715,7 +715,7 @@ const Dashboard = () => {
                                   setEditingBirthday(birthday);
                                   setShowModal(true);
                                 }}
-                                className="p-2 text-gray-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-800"
+                                className="p-2 text-gray-400 hover:text-primary-600 hover:bg-primary-50 dark:hover:bg-primary-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-surface-800"
                                 title="Edit Birthday"
                                 aria-label={`Edit ${birthday.name}'s birthday`}
                               >
@@ -723,7 +723,7 @@ const Dashboard = () => {
                               </button>
                               <button
                                 onClick={() => handleDeleteClick(birthday)}
-                                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-800"
+                                className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-surface-800"
                                 title="Delete Birthday"
                                 aria-label={`Delete ${birthday.name}'s birthday`}
                               >
@@ -746,7 +746,7 @@ const Dashboard = () => {
               setEditingBirthday(null);
               setShowModal(true);
             }}
-            className="lg:hidden fixed bottom-6 right-6 w-14 h-14 bg-purple-600 hover:bg-purple-700 text-white rounded-full shadow-lg flex items-center justify-center z-40 transition-colors"
+            className="lg:hidden fixed bottom-6 right-6 w-14 h-14 bg-primary-600 hover:bg-primary-700 text-white rounded-full shadow-lg flex items-center justify-center z-40 transition-colors"
             /* Icon-only, so without this it announced as just "button". */
             aria-label="Add birthday"
             title="Add birthday"

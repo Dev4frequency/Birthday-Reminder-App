@@ -106,15 +106,15 @@ const SignupPage = () => {
   if (googleLoading) return <Loading />;
 
   const inputClass =
-    "w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400";
+    "w-full pl-10 pr-4 py-3 border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-700 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400";
 
   return (
     <div className="min-h-screen flex items-center justify-center p-4 bg-gray-50 dark:bg-gray-900">
       <div className="max-w-md w-full space-y-6">
-        <div className="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-lg border border-gray-200 dark:border-gray-700 space-y-6">
+        <div className="bg-white dark:bg-surface-800 p-8 rounded-xl shadow-lg border border-gray-200 dark:border-surface-700 space-y-6">
           {/* Heading */}
           <div className="text-center space-y-2">
-            <h1 className="text-3xl font-bold text-purple-600 dark:text-purple-400">
+            <h1 className="text-3xl font-bold text-primary-600 dark:text-primary-400">
               Frequency
             </h1>
             <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
@@ -132,11 +132,11 @@ const SignupPage = () => {
                 htmlFor="name"
                 className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
               >
-                <User className="w-4 h-4 text-purple-500" />
+                <User className="w-4 h-4 text-primary-500" />
                 <span>Full Name</span>
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <User className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="name"
                   type="text"
@@ -157,11 +157,11 @@ const SignupPage = () => {
                 htmlFor="dob"
                 className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
               >
-                <Calendar className="w-4 h-4 text-purple-500" />
+                <Calendar className="w-4 h-4 text-primary-500" />
                 <span>Date of Birth</span>
               </label>
               <div className="relative">
-                <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Calendar className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="dob"
                   type="date"
@@ -181,11 +181,11 @@ const SignupPage = () => {
                 htmlFor="email"
                 className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
               >
-                <Mail className="w-4 h-4 text-purple-500" />
+                <Mail className="w-4 h-4 text-primary-500" />
                 <span>Email Address</span>
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Mail className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="email"
                   type="email"
@@ -206,11 +206,11 @@ const SignupPage = () => {
                 htmlFor="password"
                 className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
               >
-                <Lock className="w-4 h-4 text-purple-500" />
+                <Lock className="w-4 h-4 text-primary-500" />
                 <span>Password</span>
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Lock className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -227,7 +227,7 @@ const SignupPage = () => {
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? "Hide password" : "Show password"}
-                  className="absolute right-3 top-1/2 transform -translate-y-1/2 p-1 hover:bg-gray-100 dark:hover:bg-gray-600 rounded transition-colors"
+                  className="absolute right-3 top-1/2 transform -transurface-y-1/2 p-1 hover:bg-gray-100 dark:hover:bg-gray-600 rounded transition-colors"
                 >
                   {showPassword ? (
                     <EyeOff className="w-4 h-4 text-gray-400" />
@@ -244,11 +244,11 @@ const SignupPage = () => {
                 htmlFor="confirmPassword"
                 className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
               >
-                <Lock className="w-4 h-4 text-purple-500" />
+                <Lock className="w-4 h-4 text-primary-500" />
                 <span>Confirm Password</span>
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
+                <Lock className="absolute left-3 top-1/2 transform -transurface-y-1/2 w-4 h-4 text-gray-400" />
                 <input
                   id="confirmPassword"
                   type={showPassword ? "text" : "password"}
@@ -280,7 +280,7 @@ const SignupPage = () => {
             <button
               type="submit"
               disabled={submitting}
-              className="w-full py-3 px-4 bg-purple-600 hover:bg-purple-700 disabled:bg-gray-400 text-white font-medium rounded-lg shadow-sm hover:shadow-md disabled:shadow-sm transition-all disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+              className="w-full py-3 px-4 bg-primary-600 hover:bg-primary-700 disabled:bg-gray-400 text-white font-medium rounded-lg shadow-sm hover:shadow-md disabled:shadow-sm transition-all disabled:cursor-not-allowed flex items-center justify-center space-x-2"
             >
               {submitting ? (
                 <>
@@ -304,7 +304,7 @@ const SignupPage = () => {
                   <div className="w-full border-t border-gray-200 dark:border-gray-600"></div>
                 </div>
                 <div className="relative flex justify-center text-sm">
-                  <span className="px-3 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400">
+                  <span className="px-3 bg-white dark:bg-surface-800 text-gray-500 dark:text-gray-400">
                     or continue with
                   </span>
                 </div>
@@ -333,7 +333,7 @@ const SignupPage = () => {
             </span>
             <Link
               to="/login"
-              className="text-purple-600 hover:text-purple-700 dark:text-purple-400 dark:hover:text-purple-300 font-medium transition-colors hover:underline"
+              className="text-primary-600 hover:text-primary-700 dark:text-primary-400 dark:hover:text-primary-300 font-medium transition-colors hover:underline"
             >
               Sign in
             </Link>

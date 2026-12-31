@@ -32,7 +32,11 @@
   z-index: 100;
   padding: 0.5rem 1rem;
   border-radius: 0.5rem;
-  background-color: #2563eb;
+  /* Read from the token rather than written as a hex. This was `#2563eb` —
+     blue-600 — which stopped matching the rest of the app the moment the
+     primary colour was settled, and nothing would have caught it: a hex in a
+     stylesheet is invisible to a search for the old colour's utility class. */
+  background-color: theme("colors.primary.600");
   color: #ffffff;
   font-size: 0.875rem;
   font-weight: 600;

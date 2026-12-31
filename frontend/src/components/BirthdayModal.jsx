@@ -271,16 +271,16 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
       className="fixed inset-0 flex items-center justify-center p-4 z-50"
     >
       <div className="fixed inset-0 bg-black/60" aria-hidden="true" />
-      <DialogPanel className="relative bg-white dark:bg-gray-800 rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden border border-gray-200 dark:border-gray-700">
+      <DialogPanel className="relative bg-white dark:bg-surface-800 rounded-xl shadow-xl w-full max-w-lg max-h-[90vh] overflow-hidden border border-gray-200 dark:border-surface-700">
         {/* Header */}
-        <div className="p-6 pb-4 bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-gray-700">
+        <div className="p-6 pb-4 bg-gray-50 dark:bg-gray-800/50 border-b border-gray-200 dark:border-surface-700">
           <div className="flex items-center justify-between">
             <div className="flex items-center space-x-3">
               <div
-                className="w-10 h-10 bg-purple-100 dark:bg-purple-900/20 rounded-lg flex items-center justify-center"
+                className="w-10 h-10 bg-primary-100 dark:bg-primary-900/20 rounded-lg flex items-center justify-center"
                 aria-hidden="true"
               >
-                <Gift className="w-6 h-6 text-purple-600 dark:text-purple-400" />
+                <Gift className="w-6 h-6 text-primary-600 dark:text-primary-400" />
               </div>
               <div>
                 <DialogTitle
@@ -302,7 +302,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               // Icon-only, so without this its accessible name was the empty
               // string and a screen reader announced only "button".
               aria-label="Close"
-              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-purple-500"
+              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
             >
               <X className="w-5 h-5 text-gray-600 dark:text-gray-400" aria-hidden="true" />
             </button>
@@ -342,12 +342,12 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               id="birthday-photo-label"
               className="flex items-center space-x-2 text-sm font-medium text-gray-700 dark:text-gray-300"
             >
-              <Camera className="w-4 h-4 text-purple-500" aria-hidden="true" />
+              <Camera className="w-4 h-4 text-primary-500" aria-hidden="true" />
               <span>Profile Picture</span>
             </p>
             <div className="flex items-center space-x-4">
               <div className="relative">
-                <div className="w-16 h-16 rounded-lg overflow-hidden bg-purple-100 dark:bg-purple-900/20 flex items-center justify-center border border-gray-200 dark:border-gray-600">
+                <div className="w-16 h-16 rounded-lg overflow-hidden bg-primary-100 dark:bg-primary-900/20 flex items-center justify-center border border-gray-200 dark:border-gray-600">
                   {previewUrl ? (
                     <img
                       src={previewUrl}
@@ -355,7 +355,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
                       className="w-full h-full object-cover"
                     />
                   ) : (
-                    <User className="w-8 h-8 text-purple-400" />
+                    <User className="w-8 h-8 text-primary-400" />
                   )}
                 </div>
                 {previewUrl && (
@@ -389,7 +389,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
                 />
                 <label
                   htmlFor="avatar-upload"
-                  className="inline-flex items-center space-x-2 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-purple-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-gray-800"
+                  className="inline-flex items-center space-x-2 px-4 py-2 bg-primary-600 hover:bg-primary-700 text-white rounded-lg transition-colors cursor-pointer peer-focus-visible:ring-2 peer-focus-visible:ring-primary-500 peer-focus-visible:ring-offset-2 dark:peer-focus-visible:ring-offset-gray-800"
                 >
                   <Upload className="w-4 h-4" />
                   <span className="font-medium">Choose Photo</span>
@@ -426,7 +426,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
             label="Full Name"
             required
             error={errors.name}
-            icon={<User className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+            icon={<User className="w-4 h-4 text-primary-500" aria-hidden="true" />}
           >
             <input
               {...inputProps("birthday-name", errors.name)}
@@ -438,7 +438,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               maxLength={80}
               value={formData.name}
               onChange={handleChange}
-              className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
+              className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400"
               placeholder="Enter full name"
             />
           </Field>
@@ -449,14 +449,14 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
             label="Relationship"
             required
             error={errors.relation}
-            icon={<Heart className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+            icon={<Heart className="w-4 h-4 text-primary-500" aria-hidden="true" />}
           >
             <select
               {...inputProps("birthday-relation", errors.relation)}
               name="relation"
               value={formData.relation}
               onChange={handleChange}
-              className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white"
+              className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors text-gray-900 dark:text-white"
             >
               <option value="">Select Relationship</option>
               <option value="Family">👨‍👩‍👧‍👦 Family</option>
@@ -477,7 +477,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
             label="Birth Date"
             required
             error={errors.birthdate}
-            icon={<Calendar className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+            icon={<Calendar className="w-4 h-4 text-primary-500" aria-hidden="true" />}
           >
             <input
               {...inputProps("birthday-date", errors.birthdate)}
@@ -485,7 +485,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               type="date"
               value={formData.birthdate}
               onChange={handleChange}
-              className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white"
+              className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors text-gray-900 dark:text-white"
             />
           </Field>
 
@@ -494,7 +494,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
             id="birthday-notice"
             label="Reminder (days before)"
             error={errors.notifyBeforeDays}
-            icon={<Bell className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+            icon={<Bell className="w-4 h-4 text-primary-500" aria-hidden="true" />}
           >
             <div className="relative">
               <input
@@ -505,7 +505,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
                 max="365"
                 value={formData.notifyBeforeDays}
                 onChange={handleChange}
-                className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white"
+                className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors text-gray-900 dark:text-white"
               />
               {/* Decorative: the unit is already in the field's label, and a
                   screen reader reading "days" after the number would be
@@ -523,7 +523,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
           <Field
             id="birthday-note"
             label="Special Notes"
-            icon={<Gift className="w-4 h-4 text-purple-500" aria-hidden="true" />}
+            icon={<Gift className="w-4 h-4 text-primary-500" aria-hidden="true" />}
           >
             <textarea
               id="birthday-note"
@@ -532,7 +532,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
               maxLength={500}
               value={formData.note}
               onChange={handleChange}
-              className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none"
+              className="w-full px-4 py-3 bg-white dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-lg focus:border-primary-500 focus:ring-2 focus:ring-primary-500/20 transition-colors text-gray-900 dark:text-white placeholder-gray-500 dark:placeholder-gray-400 resize-none"
               placeholder="Gift ideas, favorite things, special memories..."
             ></textarea>
           </Field>
@@ -549,7 +549,7 @@ const BirthdayModal = ({ birthday, onSave, onClose }) => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 px-4 py-3 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white rounded-lg transition-colors font-medium disabled:cursor-not-allowed flex items-center justify-center space-x-2"
+              className="flex-1 px-4 py-3 bg-primary-600 hover:bg-primary-700 disabled:bg-primary-400 text-white rounded-lg transition-colors font-medium disabled:cursor-not-allowed flex items-center justify-center space-x-2"
             >
               {isSubmitting ? (
                 <>

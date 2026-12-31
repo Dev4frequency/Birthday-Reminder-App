@@ -2,10 +2,20 @@
 <html lang="en">
   <head>
     <script>
-      const theme = localStorage.getItem("theme");
-      if (theme === "dark") {
-        document.documentElement.classList.add("dark");
-      }
+      // Runs before first paint so the page never flashes the wrong theme.
+      // Must stay in step with src/hooks/useTheme.js: an explicit stored choice
+      // wins, otherwise follow the operating system. This previously honoured
+      // only a stored "dark", so a visitor whose machine is in dark mode got a
+      // white flash and then a white page.
+      (function () {
+        var stored = localStorage.getItem("theme");
+        var dark =
+          stored === "dark" ||
+          (stored !== "light" &&
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches);
+        if (dark) document.documentElement.classList.add("dark");
+      })();
     </script>
     <meta charset="UTF-8" />
     <link rel="icon" type="image/png" href="/logo.png" />

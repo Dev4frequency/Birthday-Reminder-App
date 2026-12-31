@@ -59,11 +59,11 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
       className="fixed inset-0 flex items-center justify-center p-4 z-50"
     >
       <div className="fixed inset-0 bg-black/50" aria-hidden="true" />
-      <DialogPanel className="relative bg-white dark:bg-gray-800 rounded-lg shadow-xl w-full max-w-md border border-gray-200 dark:border-gray-700">
+      <DialogPanel className="relative bg-white dark:bg-surface-800 rounded-lg shadow-xl w-full max-w-md border border-gray-200 dark:border-surface-700">
         {/* Header */}
         <div className="relative p-6 pb-4 border-b border-gray-100 dark:border-gray-700">
           <div className="flex items-center justify-center mb-3" aria-hidden="true">
-            <div className="w-10 h-10 bg-blue-600 dark:bg-blue-500 rounded-lg flex items-center justify-center">
+            <div className="w-10 h-10 bg-primary-600 dark:bg-primary-500 rounded-lg flex items-center justify-center">
               <Gift className="w-5 h-5 text-white" />
             </div>
           </div>
@@ -106,7 +106,7 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
             </label>
             <div className="relative">
               <Calendar
-                className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-4 h-4"
+                className="absolute left-3 top-1/2 transform -transurface-y-1/2 text-gray-400 w-4 h-4"
                 aria-hidden="true"
               />
               <input
@@ -118,7 +118,7 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
                 aria-invalid={error ? true : undefined}
                 aria-describedby={error ? "dob-modal-error" : undefined}
                 max={new Date().toISOString().split("T")[0]}
-                className="w-full pl-10 pr-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-gray-900 dark:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full pl-10 pr-4 py-3 bg-gray-50 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500 focus:border-primary-500 text-gray-900 dark:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               />
             </div>
           </div>
@@ -145,7 +145,7 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
             <button
               onClick={handleSave}
               disabled={saving || !dob}
-              className="flex-1 py-2.5 px-4 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-400 text-white font-medium rounded-md shadow-sm transition-colors flex items-center justify-center gap-2 disabled:cursor-not-allowed"
+              className="flex-1 py-2.5 px-4 bg-primary-600 hover:bg-primary-700 disabled:bg-gray-400 text-white font-medium rounded-md shadow-sm transition-colors flex items-center justify-center gap-2 disabled:cursor-not-allowed"
             >
               {saving ? (
                 <>
@@ -170,17 +170,17 @@ function UserDOBModal({ isOpen, onClose, onSave }) {
           </div>
 
           {/* Info Note */}
-          <div className="bg-blue-50 dark:bg-blue-900/20 rounded-md p-3 border border-blue-200 dark:border-blue-800">
+          <div className="bg-primary-50 dark:bg-primary-900/20 rounded-md p-3 border border-primary-200 dark:border-primary-800">
             <div className="flex items-center gap-2 mb-1">
               <span className="text-base">ℹ️</span>
-              <span className="text-sm font-medium text-blue-800 dark:text-blue-300">
+              <span className="text-sm font-medium text-primary-800 dark:text-primary-300">
                 Privacy Note
               </span>
             </div>
             {/* This said "stored locally", which was simply untrue — it is
                 saved to the account on the server. A privacy note that
                 misdescribes where the data goes is worse than no note. */}
-            <p className="text-sm text-blue-700 dark:text-blue-400">
+            <p className="text-sm text-primary-700 dark:text-primary-400">
               Saved to your account and used only to tell you when it's your
               birthday. It is never shared.
             </p>

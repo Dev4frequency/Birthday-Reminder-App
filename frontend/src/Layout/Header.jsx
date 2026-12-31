@@ -7,13 +7,12 @@ import {
   MenuSeparator,
 } from "@headlessui/react";
 import { useAuth } from "../context/useAuth.js";
-import { useTheme } from "../hooks/useTheme.js";
-import { LogOut, Moon, Sun, Gift } from "lucide-react";
+import { LogOut, Gift } from "lucide-react";
+import ThemeToggle from "../components/ThemeToggle.jsx";
 import { Link, useNavigate } from "react-router-dom";
 
 const Header = () => {
   const { user, loadingUser, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const navigate = useNavigate();
 
@@ -53,7 +52,7 @@ const Header = () => {
   const initial = displayName ? displayName.charAt(0).toUpperCase() : "?";
 
   return (
-    <nav className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700 sticky top-0 z-50 transition-colors duration-200">
+    <nav className="bg-white dark:bg-gray-900 border-b border-gray-200 dark:border-surface-700 sticky top-0 z-50 transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex justify-between items-center h-16">
           {/* Logo Section — `Link` rather than `<a href>`, which threw away the
@@ -64,7 +63,7 @@ const Header = () => {
               WCAG 2.5.3 Label in Name. The visible text already names it. */}
           <Link to="/home">
             <div className="flex items-center space-x-3 cursor-pointer">
-              <div className="w-8 h-8 bg-blue-600 dark:bg-blue-500 rounded-lg flex items-center justify-center">
+              <div className="w-8 h-8 bg-primary-600 dark:bg-primary-500 rounded-lg flex items-center justify-center">
                 <Gift aria-hidden="true" className="w-4 h-4 text-white" />
               </div>
               <div className="flex flex-col">
@@ -84,36 +83,9 @@ const Header = () => {
 
           {/* Actions Section */}
           <div className="flex items-center space-x-3">
-            {/* Theme Toggle Button */}
-            {/* `title` alone is not an accessible name — it is a tooltip, and
-                screen readers announced this button as just "button". The
-                `aria-label` mirrors the tooltip so it also states what pressing
-                it will do from the current theme. */}
-            <button
-              onClick={toggleTheme}
-              className="p-2 bg-gray-100 dark:bg-gray-800 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-lg transition-colors duration-200"
-              aria-label={
-                theme === "light"
-                  ? "Switch to Dark Mode"
-                  : "Switch to Light Mode"
-              }
-              title={
-                theme === "light"
-                  ? "Switch to Dark Mode"
-                  : "Switch to Light Mode"
-              }
-            >
-              <div className="relative w-4 h-4">
-                <Sun
-                  aria-hidden="true"
-                  className="w-4 h-4 text-yellow-600 transition-all duration-300 transform rotate-0 scale-100 dark:-rotate-90 dark:scale-0 absolute inset-0"
-                />
-                <Moon
-                  aria-hidden="true"
-                  className="w-4 h-4 text-blue-600 dark:text-blue-400 transition-all duration-300 transform rotate-90 scale-0 dark:rotate-0 dark:scale-100 absolute inset-0"
-                />
-              </div>
-            </button>
+            {/* Lives in its own component now, because five of the nine routes
+                hide this header and so had no way to change the theme at all. */}
+            <ThemeToggle />
 
             {/* Profile Section */}
             <Menu as="div" className="relative">
@@ -122,7 +94,7 @@ const Header = () => {
                   is the fix for the name: the only text in here is a single
                   initial, and `title` is a tooltip, not an accessible name. */}
               <MenuButton
-                className="w-8 h-8 bg-blue-600 dark:bg-blue-500 hover:bg-blue-700 dark:hover:bg-blue-400 rounded-lg flex items-center justify-center transition-colors duration-200"
+                className="w-8 h-8 bg-primary-600 dark:bg-primary-500 hover:bg-primary-700 dark:hover:bg-primary-400 rounded-lg flex items-center justify-center transition-colors duration-200"
                 aria-label="Open Profile Menu"
                 title="Open Profile Menu"
               >
@@ -146,12 +118,12 @@ const Header = () => {
                   absolute positioning is untouched. */}
               <MenuItems
                 modal={false}
-                className="absolute top-full right-0 mt-2 w-56 bg-white dark:bg-gray-800 rounded-lg shadow-lg border border-gray-200 dark:border-gray-700 overflow-hidden"
+                className="absolute top-full right-0 mt-2 w-56 bg-white dark:bg-surface-800 rounded-lg shadow-lg border border-gray-200 dark:border-surface-700 overflow-hidden"
               >
                 {/* Profile Header */}
                 <div className="p-4 bg-gray-50 dark:bg-gray-700 border-b border-gray-200 dark:border-gray-600">
                   <div className="flex items-center space-x-3">
-                    <div className="w-10 h-10 bg-blue-600 dark:bg-blue-500 rounded-lg flex items-center justify-center">
+                    <div className="w-10 h-10 bg-primary-600 dark:bg-primary-500 rounded-lg flex items-center justify-center">
                       <span className="text-white font-medium">{initial}</span>
                     </div>
                     <div className="flex-1 min-w-0">
@@ -178,7 +150,7 @@ const Header = () => {
                   <MenuItem>
                     <Link
                       to="/birthdays"
-                      className="block w-full text-start px-3 ps-6 py-2 text-sm font-normal text-gray-700 dark:text-gray-300 hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-gray-700 data-[focus]:bg-gray-100 data-[focus]:text-blue-600 dark:data-[focus]:bg-gray-700 rounded-md transition-colors"
+                      className="block w-full text-start px-3 ps-6 py-2 text-sm font-normal text-gray-700 dark:text-gray-300 hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-gray-700 data-[focus]:bg-gray-100 data-[focus]:text-primary-600 dark:data-[focus]:bg-gray-700 rounded-md transition-colors"
                     >
                       All Birthdays
                     </Link>
@@ -186,7 +158,7 @@ const Header = () => {
                   <MenuItem>
                     <Link
                       to="/settings"
-                      className="block w-full text-start  px-3 py-2 ps-6 text-sm font-normal text-gray-700 dark:text-gray-300 hover:bg-gray-100 hover:text-blue-600 dark:hover:bg-gray-700 data-[focus]:bg-gray-100 data-[focus]:text-blue-600 dark:data-[focus]:bg-gray-700 rounded-md transition-colors"
+                      className="block w-full text-start  px-3 py-2 ps-6 text-sm font-normal text-gray-700 dark:text-gray-300 hover:bg-gray-100 hover:text-primary-600 dark:hover:bg-gray-700 data-[focus]:bg-gray-100 data-[focus]:text-primary-600 dark:data-[focus]:bg-gray-700 rounded-md transition-colors"
                     >
                       Settings
                     </Link>

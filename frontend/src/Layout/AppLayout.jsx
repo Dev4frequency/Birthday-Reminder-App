@@ -2,6 +2,7 @@ import { Outlet, useLocation, matchPath } from "react-router-dom";
 import Header from "./Header";
 import Footer from "./Footer";
 import ScrollToTop from "../components/Common/ScrollToTop";
+import ThemeToggle from "../components/ThemeToggle.jsx";
 
 const AppLayout = () => {
   const location = useLocation();
@@ -43,6 +44,11 @@ const AppLayout = () => {
         Skip to main content
       </a>
       {!hideLayout && <Header />}
+      {/* The toggle lives in the header, which these routes hide — so on the
+          landing page and all four auth pages there was no way to change the
+          theme at all. Those are the five pages a visitor sees before they
+          have an account, i.e. exactly where a first impression is formed. */}
+      {hideLayout && <ThemeToggle floating />}
       {/* The app had no landmark at all, so assistive tech had nothing to jump
           to and keyboard users tabbed the whole header on every page. */}
       <main id="main-content" tabIndex={-1}>

@@ -10,7 +10,7 @@ const Footer = () => {
     <footer
       className={`
         relative
-        bg-gradient-to-br from-pink-50/50 via-purple-50/30 to-indigo-50/50 dark:from-gray-950 dark:via-slate-900 dark:to-black text-gray-700 dark:text-gray-300 border-pink-100 dark:border-slate-700
+        bg-gradient-to-br from-pink-50/50 via-primary-50/30 to-indigo-50/50 dark:from-gray-950 dark:via-surface-900 dark:to-black text-gray-700 dark:text-gray-300 border-pink-100 dark:border-surface-700
         border-t border-gray-200 dark:border-gray-700 transition-colors duration-200
         
       `}
@@ -27,7 +27,7 @@ const Footer = () => {
               href={AUTHOR_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="font-medium text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 transition-colors flex items-center space-x-1"
+              className="font-medium text-primary-600 dark:text-primary-400 hover:text-primary-700 dark:hover:text-primary-300 transition-colors flex items-center space-x-1"
             >
               <span>{AUTHOR_NAME}</span>
               <ExternalLink className="w-3 h-3" />
