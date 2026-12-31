@@ -15,7 +15,29 @@
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
+/**
+ * A usable Date, or null.
+ *
+ * The `Number.isNaN(getTime())` check below is the obvious guard and it is not
+ * sufficient, because `Date` accepts things nobody means as a date:
+ *
+ *     new Date(null)   -> 1970-01-01T00:00:00.000Z   (valid!)
+ *     new Date(false)  -> 1970-01-01T00:00:00.000Z   (valid!)
+ *     new Date(true)   -> 1970-01-01T00:00:00.001Z   (valid!)
+ *
+ * So a record whose date was missing did not fall through to null — it became
+ * 1 January 1970, and then behaved like a real birthday on 1 January: counted
+ * in the upcoming window every late December, rendered as "January 1", and
+ * given an age in the fifties. A silently wrong answer rather than a visibly
+ * absent one.
+ *
+ * `""`, `{}`, `[]` and `NaN` already produce an Invalid Date and are caught
+ * below; only the three above need refusing up front.
+ */
 const toDate = (value) => {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "boolean") return null;
+
   const date = value instanceof Date ? value : new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
 };
